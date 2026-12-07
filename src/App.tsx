@@ -1,20 +1,31 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import reactLogo from "./assets/react.svg";
 import { invoke } from "@tauri-apps/api/core";
 import "./App.css";
 import { listen } from "@tauri-apps/api/event";
 
 interface InterpreterMetadata {
-  path: string;
+  executable?: string;
+  path?: string;
   version?: string;
   environment_type?: string;
+}
+
+interface PythonExitEvent {
+  pid: number;
+  exit_code: number | null;
 }
 
 function App() {
   const [interpreters, setInterpreters] = useState<InterpreterMetadata[] | string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [logs, setLogs] = useState<string[]>([]); // <-- Live logs state for UI
+  const [logs, setLogs] = useState<string[]>([]);
+  const [activePid, setActivePid] = useState<number | null>(null);
+  const [pythonPath, setPythonPath] = useState("/usr/bin/python3");
+  const [scriptPath, setScriptPath] = useState("/tmp/pyre_loop_test.py");
+
+  const logsEndRef = useRef<HTMLDivElement | null>(null);
 
   async function fetchInterpreters() {
     setLoading(true);
@@ -33,48 +44,79 @@ function App() {
 
   async function runTestScript() {
     setError("");
-    try {
-      const pythonPath = "/usr/bin/python3";
-      const scriptPath = "/home/shabdvasudeva/Projects/pyre-ide/src-tauri/src/test_script.py";
+    setLogs((prev) => [...prev, `[INFO]: Starting ${scriptPath} with ${pythonPath}...`]);
 
-      const pid = await invoke("run_python_script_command", {
+    try {
+      const pid = await invoke<number>("run_python_script_command", {
         pythonPath,
         scriptPath,
       });
       console.log("Started Python process with PID:", pid);
+      setActivePid(pid);
     } catch (err) {
       console.error("Failed to run script:", err);
+      setError(String(err));
+      setActivePid(null);
+    }
+  }
+
+  async function stopRunningScript() {
+    if (activePid === null) return;
+    setError("");
+
+    try {
+      await invoke("stop_python_script_command", { pid: activePid });
+      setLogs((prev) => [...prev, `[INFO]: Stop signal sent for PID ${activePid}`]);
+    } catch (err) {
+      console.error("Failed to stop script:", err);
       setError(String(err));
     }
   }
 
+  const logBufferRef = useRef<string[]>([]);
+
   useEffect(() => {
     fetchInterpreters();
 
-    // Listen to 'python-stdout' emitted from Rust backend
-    const unlistenStdout = listen<string>("python-stdout", (event) => {
-      console.log("EVENT RECEIVED STDOUT:", event.payload);
-      setLogs((prev) => [...prev, `[STDOUT]: ${event.payload}`]);
-    });
+    const pushLog = (entry: string) => {
+      logBufferRef.current.push(entry);
+    };
 
-    const unlistenExit = listen<{ pid: number; exit_code: number | null }>("python-exit", (event) => {
-      setLogs((prev) => [
-        ...prev,
-        `[EXIT] PID ${event.payload.pid} finished with code: ${event.payload.exit_code ?? "N/A"}`,
-      ]);
+    const unlistenStdout = listen<string>("python-stdout", (event) => {
+      pushLog(`[STDOUT]: ${event.payload}`);
     });
 
     const unlistenStderr = listen<string>("python-stderr", (event) => {
-      console.error("EVENT RECEIVED STDERR:", event.payload);
-      setLogs((prev) => [...prev, `[STDERR]: ${event.payload}`]);
+      pushLog(`[STDERR]: ${event.payload}`);
     });
 
+    const unlistenExit = listen<PythonExitEvent>("python-exit", (event) => {
+      pushLog(`[EXIT] PID ${event.payload.pid} finished with code: ${event.payload.exit_code ?? "N/A"}`);
+      setActivePid((current) => (current === event.payload.pid ? null : current));
+    });
+
+    const flushInterval = window.setInterval(() => {
+      if (logBufferRef.current.length > 0) {
+        const batch = logBufferRef.current.splice(0, logBufferRef.current.length);
+        setLogs((prev) => [...prev.slice(-450), ...batch]);
+      }
+    }, 80);
+
     return () => {
+      window.clearInterval(flushInterval);
+      if (logBufferRef.current.length > 0) {
+        const remaining = logBufferRef.current.splice(0, logBufferRef.current.length);
+        setLogs((prev) => [...prev.slice(-450), ...remaining]);
+      }
       unlistenStdout.then((f) => f());
       unlistenStderr.then((f) => f());
       unlistenExit.then((f) => f());
     };
   }, []);
+
+  useEffect(() => {
+    logsEndRef.current?.scrollIntoView({ behavior: "auto" });
+  }, [logs]);
 
   return (
     <main className="container">
@@ -93,19 +135,73 @@ function App() {
       </div>
 
       <div style={{ marginTop: "20px", textAlign: "left" }}>
-        <button onClick={runTestScript} style={{ marginBottom: "15px", marginRight: "10px" }}>
-          Run Test Python Script
-        </button>
-        <button onClick={fetchInterpreters} style={{ marginBottom: "15px" }}>
-          Re-scan Interpreters
-        </button>
+        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "12px" }}>
+          <label>
+            <strong>Python Path:</strong>{" "}
+            <input
+              type="text"
+              value={pythonPath}
+              onChange={(e) => setPythonPath(e.target.value)}
+              style={{ width: "360px", marginLeft: "8px" }}
+            />
+          </label>
+          <label>
+            <strong>Script Path:</strong>{" "}
+            <input
+              type="text"
+              value={scriptPath}
+              onChange={(e) => setScriptPath(e.target.value)}
+              style={{ width: "360px", marginLeft: "14px" }}
+            />
+          </label>
+        </div>
+
+        <div style={{ marginBottom: "15px", display: "flex", gap: "10px", alignItems: "center" }}>
+          <button onClick={runTestScript} disabled={activePid !== null}>
+            {activePid !== null ? `Running (PID ${activePid})` : "Run Python Script"}
+          </button>
+          <button onClick={stopRunningScript} disabled={activePid === null}>
+            Stop Script
+          </button>
+          <button onClick={fetchInterpreters}>
+            Re-scan Interpreters
+          </button>
+          <button onClick={() => setLogs([])}>
+            Clear Logs
+          </button>
+        </div>
 
         <h3>Live Script Output:</h3>
-        <div style={{ background: "#1e1e1e", color: "#ff0000", padding: "10px", borderRadius: "5px", height: "150px", overflowY: "auto", fontFamily: "monospace" }}>
-          {logs.length === 0 ? <p style={{ color: "#888" }}>No output yet. Click 'Run Test Python Script'.</p> : null}
-          {logs.map((log, idx) => (
-            <div key={idx}>{log}</div>
-          ))}
+        <div
+          style={{
+            background: "#1e1e1e",
+            color: "#00ffcc",
+            padding: "10px",
+            borderRadius: "5px",
+            height: "180px",
+            overflowY: "auto",
+            fontFamily: "monospace",
+          }}
+        >
+          {logs.length === 0 ? (
+            <p style={{ color: "#888" }}>No output yet. Click &apos;Run Python Script&apos;.</p>
+          ) : (
+            logs.map((log, idx) => (
+              <div
+                key={idx}
+                style={{
+                  color: log.startsWith("[STDERR]")
+                    ? "#ff6b6b"
+                    : log.startsWith("[EXIT]")
+                      ? "#ffd166"
+                      : "#00ffcc",
+                }}
+              >
+                {log}
+              </div>
+            ))
+          )}
+          <div ref={logsEndRef} />
         </div>
 
         <h3>Discovered Python Environments:</h3>
