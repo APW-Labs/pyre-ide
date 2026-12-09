@@ -1,222 +1,1523 @@
-import { useState, useEffect, useRef } from "react";
-import reactLogo from "./assets/react.svg";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
 import { listen } from "@tauri-apps/api/event";
+import { ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
+import {
+  BottomDockTab,
+  CommandAction,
+  CursorState,
+  EditorSettings,
+  EditorTab,
+  FileContentResult,
+  GitRepoInfo,
+  InterpreterMetadata,
+  PaneLeaf,
+  PaneNode,
+  ProjectFileEntry,
+  PythonExitEvent,
+} from "./types/atom";
+import { ATOM_GRAMMARS, detectGrammar } from "./editor/atomTheme";
+import { MenuBar, TopMenuGroup } from "./components/MenuBar";
+import { TreeView } from "./components/TreeView";
+import { TabBar } from "./components/TabBar";
+import { CodeEditor, EditorSearchControl } from "./components/CodeEditor";
+import { WelcomeTab } from "./components/WelcomeTab";
+import { SettingsTab } from "./components/SettingsTab";
+import { FindAndReplaceBar } from "./components/FindAndReplaceBar";
+import { BottomDock } from "./components/BottomDock";
+import {
+  CommandPaletteModal,
+  FuzzyFinderModal,
+  GrammarSelectorModal,
+  OpenFolderModal,
+} from "./components/Overlays";
+import { StatusBar } from "./components/StatusBar";
 
-interface InterpreterMetadata {
-  executable?: string;
-  path?: string;
-  version?: string;
-  environment_type?: string;
-}
+const SETTINGS_STORAGE_KEY = "pyre_atom_settings_v1";
 
-interface PythonExitEvent {
-  pid: number;
-  exit_code: number | null;
-}
+const DEFAULT_SETTINGS: EditorSettings = {
+  uiTheme: "one-dark",
+  fontSize: 14,
+  fontFamily:
+    '"JetBrains Mono", "Fira Code", "Hack", "DejaVu Sans Mono", Menlo, Consolas, monospace',
+  lineHeight: 1.55,
+  tabLength: 4,
+  softWrap: false,
+  showLineNumbers: true,
+  showIndentGuide: true,
+  showInvisibles: false,
+  showHiddenFiles: true,
+  showWelcomeOnStart: true,
+  autoSave: false,
+};
 
-function App() {
-  const [interpreters, setInterpreters] = useState<InterpreterMetadata[] | string[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [logs, setLogs] = useState<string[]>([]);
-  const [activePid, setActivePid] = useState<number | null>(null);
-  const [pythonPath, setPythonPath] = useState("/usr/bin/python3");
-  const [scriptPath, setScriptPath] = useState("/tmp/pyre_loop_test.py");
-
-  const logsEndRef = useRef<HTMLDivElement | null>(null);
-
-  async function fetchInterpreters() {
-    setLoading(true);
-    setError("");
-
-    try {
-      const res = await invoke<any[]>("test_pyre_engine");
-      setInterpreters(res);
-    } catch (err) {
-      console.error(err);
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
+function loadSettings(): EditorSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_SETTINGS;
   }
+}
 
-  async function runTestScript() {
-    setError("");
-    setLogs((prev) => [...prev, `[INFO]: Starting ${scriptPath} with ${pythonPath}...`]);
+let idCounter = 1;
+function nextId(prefix: string): string {
+  idCounter += 1;
+  return `${prefix}-${Date.now()}-${idCounter}`;
+}
+
+function findLeaf(node: PaneNode, paneId: string): PaneLeaf | null {
+  if (node.type === "leaf") {
+    return node.id === paneId ? node : null;
+  }
+  return findLeaf(node.first, paneId) || findLeaf(node.second, paneId);
+}
+
+function getFirstLeaf(node: PaneNode): PaneLeaf {
+  if (node.type === "leaf") return node;
+  return getFirstLeaf(node.first);
+}
+
+function updateLeaf(
+  node: PaneNode,
+  paneId: string,
+  updater: (leaf: PaneLeaf) => PaneLeaf
+): PaneNode {
+  if (node.type === "leaf") {
+    return node.id === paneId ? updater(node) : node;
+  }
+  return {
+    ...node,
+    first: updateLeaf(node.first, paneId, updater),
+    second: updateLeaf(node.second, paneId, updater),
+  };
+}
+
+function splitLeafNode(
+  node: PaneNode,
+  paneId: string,
+  direction: "horizontal" | "vertical",
+  newLeaf: PaneLeaf
+): PaneNode {
+  if (node.type === "leaf") {
+    if (node.id !== paneId) return node;
+    return {
+      type: "split",
+      id: nextId("split"),
+      direction,
+      ratio: 0.5,
+      first: node,
+      second: newLeaf,
+    };
+  }
+  return {
+    ...node,
+    first: splitLeafNode(node.first, paneId, direction, newLeaf),
+    second: splitLeafNode(node.second, paneId, direction, newLeaf),
+  };
+}
+
+function removeLeafNode(node: PaneNode, paneId: string): PaneNode | null {
+  if (node.type === "leaf") {
+    return node.id === paneId ? null : node;
+  }
+  const nextFirst = removeLeafNode(node.first, paneId);
+  const nextSecond = removeLeafNode(node.second, paneId);
+  if (!nextFirst && !nextSecond) return null;
+  if (!nextFirst) return nextSecond;
+  if (!nextSecond) return nextFirst;
+  return { ...node, first: nextFirst, second: nextSecond };
+}
+
+function updateSplitRatio(
+  node: PaneNode,
+  splitId: string,
+  ratio: number
+): PaneNode {
+  if (node.type === "leaf") return node;
+  if (node.id === splitId) {
+    return { ...node, ratio: Math.max(0.15, Math.min(0.85, ratio)) };
+  }
+  return {
+    ...node,
+    first: updateSplitRatio(node.first, splitId, ratio),
+    second: updateSplitRatio(node.second, splitId, ratio),
+  };
+}
+
+function countLeaves(node: PaneNode): number {
+  if (node.type === "leaf") return 1;
+  return countLeaves(node.first) + countLeaves(node.second);
+}
+
+interface LogLine {
+  kind: "stdout" | "stderr" | "info" | "exit";
+  text: string;
+}
+
+export function App() {
+  const [settings, setSettings] = useState<EditorSettings>(loadSettings);
+
+  const [rootPath, setRootPath] = useState<string>("");
+  const [selectedTreePath, setSelectedTreePath] = useState<string | null>(null);
+  const [treeOpen, setTreeOpen] = useState(true);
+  const [treeWidth, setTreeWidth] = useState(250);
+
+  const [bottomOpen, setBottomOpen] = useState(false);
+  const [bottomHeight, setBottomHeight] = useState(220);
+  const [bottomTab, setBottomTab] = useState<BottomDockTab>("console");
+
+  const [gitInfo, setGitInfo] = useState<GitRepoInfo>({
+    is_repo: false,
+    branch: null,
+    ahead: 0,
+    behind: 0,
+    statuses: {},
+    changed_count: 0,
+  });
+
+  // Tabs & Split Panes
+  const initialWelcomeId = "tab-welcome-initial";
+  const initialPaneId = "pane-root";
+  const [tabs, setTabs] = useState<Record<string, EditorTab>>((): Record<string, EditorTab> => {
+    if (!settings.showWelcomeOnStart) return {};
+    return {
+      [initialWelcomeId]: {
+        id: initialWelcomeId,
+        kind: "welcome",
+        title: "Welcome",
+        path: null,
+        content: "",
+        savedContent: "",
+        dirty: false,
+        pending: false,
+        lineEnding: "LF",
+        grammar: "Plain Text",
+      },
+    };
+  });
+
+  const [paneTree, setPaneTree] = useState<PaneNode>(() => ({
+    type: "leaf",
+    id: initialPaneId,
+    tabIds: settings.showWelcomeOnStart ? [initialWelcomeId] : [],
+    activeTabId: settings.showWelcomeOnStart ? initialWelcomeId : null,
+  }));
+  const [activePaneId, setActivePaneId] = useState<string>(initialPaneId);
+
+  const [cursor, setCursor] = useState<CursorState>({
+    line: 1,
+    col: 1,
+    selectionChars: 0,
+    selectionLines: 0,
+  });
+
+  // Find & Replace bar state
+  const [findOpen, setFindOpen] = useState(false);
+  const [findShowReplace, setFindShowReplace] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [replaceTerm, setReplaceTerm] = useState("");
+  const [caseSensitive, setCaseSensitive] = useState(false);
+  const [useRegex, setUseRegex] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
+  const [matchStats, setMatchStats] = useState({ total: 0, current: 0 });
+  const searchControlRef = useRef<EditorSearchControl | null>(null);
+
+  // Overlays
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [fuzzyFinderOpen, setFuzzyFinderOpen] = useState(false);
+  const [projectFiles, setProjectFiles] = useState<ProjectFileEntry[]>([]);
+  const [grammarModalOpen, setGrammarModalOpen] = useState(false);
+  const [openFolderModalOpen, setOpenFolderModalOpen] = useState(false);
+
+  // Notifications
+  const [notification, setNotification] = useState<string | null>(null);
+  const notifyTimeoutRef = useRef<number | null>(null);
+
+  const notify = useCallback((msg: string) => {
+    setNotification(msg);
+    if (notifyTimeoutRef.current) window.clearTimeout(notifyTimeoutRef.current);
+    notifyTimeoutRef.current = window.setTimeout(() => {
+      setNotification(null);
+    }, 4000);
+  }, []);
+
+  // Python Engine state
+  const [interpreters, setInterpreters] = useState<InterpreterMetadata[]>([]);
+  const [loadingInterpreters, setLoadingInterpreters] = useState(false);
+  const [pythonPath, setPythonPath] = useState("/usr/bin/python3");
+  const [scriptPath, setScriptPath] = useState("src-tauri/src/test_script.py");
+  const [activePid, setActivePid] = useState<number | null>(null);
+  const [logs, setLogs] = useState<LogLine[]>([]);
+  const logBufferRef = useRef<LogLine[]>([]);
+
+  const updateSettings = useCallback((patch: Partial<EditorSettings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  }, []);
+
+  const refreshGit = useCallback(async (dir: string) => {
+    if (!dir) return;
+    try {
+      const info = await invoke<GitRepoInfo>("get_git_status", { rootPath: dir });
+      setGitInfo(info);
+    } catch {
+      // ignore git errors in non-git folders
+    }
+  }, []);
+
+  const fetchInterpreters = useCallback(async () => {
+    setLoadingInterpreters(true);
+    try {
+      const res = await invoke<InterpreterMetadata[]>("test_pyre_engine");
+      setInterpreters(res);
+      if (res.length > 0) {
+        const preferred = res[0].executable || res[0].path;
+        if (preferred) {
+          setPythonPath((cur) => (cur === "/usr/bin/python3" ? preferred : cur));
+        }
+      }
+    } catch (err) {
+      notify(`Python scan failed: ${String(err)}`);
+    } finally {
+      setLoadingInterpreters(false);
+    }
+  }, [notify]);
+
+  // Initial startup: workspace path, git status, interpreters, python event listeners
+  useEffect(() => {
+    invoke<string>("get_initial_workspace")
+      .then((ws) => {
+        setRootPath(ws);
+        setSelectedTreePath(ws);
+        setScriptPath(`${ws}/src-tauri/src/test_script.py`);
+        refreshGit(ws);
+      })
+      .catch((err) => notify(String(err)));
+
+    fetchInterpreters();
+
+    const unlistenStdout = listen<string>("python-stdout", (event) => {
+      logBufferRef.current.push({ kind: "stdout", text: event.payload });
+    });
+    const unlistenStderr = listen<string>("python-stderr", (event) => {
+      logBufferRef.current.push({ kind: "stderr", text: event.payload });
+    });
+    const unlistenExit = listen<PythonExitEvent>("python-exit", (event) => {
+      logBufferRef.current.push({
+        kind: "exit",
+        text: `[Process ${event.payload.pid} exited with code ${event.payload.exit_code ?? "terminated"}]`,
+      });
+      setActivePid((cur) => (cur === event.payload.pid ? null : cur));
+    });
+
+    const flushTimer = window.setInterval(() => {
+      if (logBufferRef.current.length > 0) {
+        const batch = logBufferRef.current.splice(0, logBufferRef.current.length);
+        setLogs((prev) => [...prev.slice(-600), ...batch]);
+      }
+    }, 70);
+
+    return () => {
+      window.clearInterval(flushTimer);
+      unlistenStdout.then((u) => u());
+      unlistenStderr.then((u) => u());
+      unlistenExit.then((u) => u());
+    };
+  }, [fetchInterpreters, notify, refreshGit]);
+
+  const activePane = useMemo(
+    () => findLeaf(paneTree, activePaneId) || getFirstLeaf(paneTree),
+    [paneTree, activePaneId]
+  );
+
+  const activeTab = useMemo(
+    () => (activePane.activeTabId ? tabs[activePane.activeTabId] || null : null),
+    [activePane, tabs]
+  );
+
+  // Sync match stats when search query changes
+  useEffect(() => {
+    if (!findOpen || !searchTerm) {
+      setMatchStats({ total: 0, current: 0 });
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (searchControlRef.current) {
+        setMatchStats(searchControlRef.current.getMatchStats());
+      }
+    }, 30);
+    return () => window.clearTimeout(timer);
+  }, [findOpen, searchTerm, caseSensitive, useRegex, wholeWord, activeTab?.id, activeTab?.content]);
+
+  const openSpecialTab = useCallback(
+    (kind: "welcome" | "settings", title: string) => {
+      const existing = Object.values(tabs).find((t) => t.kind === kind);
+      if (existing) {
+        setPaneTree((tree) =>
+          updateLeaf(tree, activePane.id, (leaf) => ({
+            ...leaf,
+            tabIds: leaf.tabIds.includes(existing.id)
+              ? leaf.tabIds
+              : [...leaf.tabIds, existing.id],
+            activeTabId: existing.id,
+          }))
+        );
+        return;
+      }
+
+      const newTabId = nextId(kind);
+      const tab: EditorTab = {
+        id: newTabId,
+        kind,
+        title,
+        path: null,
+        content: "",
+        savedContent: "",
+        dirty: false,
+        pending: false,
+        lineEnding: "LF",
+        grammar: "Plain Text",
+      };
+      setTabs((prev) => ({ ...prev, [newTabId]: tab }));
+      setPaneTree((tree) =>
+        updateLeaf(tree, activePane.id, (leaf) => ({
+          ...leaf,
+          tabIds: [...leaf.tabIds, newTabId],
+          activeTabId: newTabId,
+        }))
+      );
+    },
+    [tabs, activePane.id]
+  );
+
+  const openFile = useCallback(
+    async (filePath: string, permanent = true, lineNumber?: number) => {
+      const existing = Object.values(tabs).find((t) => t.path === filePath);
+      if (existing) {
+        if (permanent && existing.pending) {
+          setTabs((prev) => ({
+            ...prev,
+            [existing.id]: { ...prev[existing.id], pending: false, scrollToLine: lineNumber },
+          }));
+        } else if (lineNumber) {
+          setTabs((prev) => ({
+            ...prev,
+            [existing.id]: { ...prev[existing.id], scrollToLine: lineNumber },
+          }));
+        }
+        setPaneTree((tree) =>
+          updateLeaf(tree, activePane.id, (leaf) => ({
+            ...leaf,
+            tabIds: leaf.tabIds.includes(existing.id)
+              ? leaf.tabIds
+              : [...leaf.tabIds, existing.id],
+            activeTabId: existing.id,
+          }))
+        );
+        return;
+      }
+
+      try {
+        const res = await invoke<FileContentResult>("read_file_content", { filePath });
+        const name = filePath.split("/").pop() || filePath;
+        const newId = nextId("file");
+        const tab: EditorTab = {
+          id: newId,
+          kind: "file",
+          title: name,
+          path: filePath,
+          content: res.content,
+          savedContent: res.content,
+          dirty: false,
+          pending: !permanent,
+          lineEnding: res.line_ending === "CRLF" ? "CRLF" : "LF",
+          grammar: detectGrammar(filePath, name),
+          isBinary: res.is_binary,
+          scrollToLine: lineNumber,
+        };
+
+        // Replace existing pending tab in active pane if opening as pending
+        const pendingTabId = !permanent
+          ? activePane.tabIds.find((tid) => tabs[tid]?.pending && !tabs[tid]?.dirty)
+          : undefined;
+
+        setTabs((prev) => {
+          const next = { ...prev, [newId]: tab };
+          if (pendingTabId) delete next[pendingTabId];
+          return next;
+        });
+
+        setPaneTree((tree) =>
+          updateLeaf(tree, activePane.id, (leaf) => {
+            const nextIds = pendingTabId
+              ? leaf.tabIds.map((tid) => (tid === pendingTabId ? newId : tid))
+              : [...leaf.tabIds, newId];
+            return {
+              ...leaf,
+              tabIds: nextIds,
+              activeTabId: newId,
+            };
+          })
+        );
+      } catch (err) {
+        notify(`Could not open file: ${String(err)}`);
+      }
+    },
+    [tabs, activePane.id, activePane.tabIds, notify]
+  );
+
+  const createNewFileTab = useCallback(() => {
+    const newId = nextId("untitled");
+    const untitledCount =
+      Object.values(tabs).filter((t) => t.kind === "untitled").length + 1;
+    const title = untitledCount === 1 ? "untitled" : `untitled-${untitledCount}`;
+    const tab: EditorTab = {
+      id: newId,
+      kind: "untitled",
+      title,
+      path: null,
+      content: "",
+      savedContent: "",
+      dirty: false,
+      pending: false,
+      lineEnding: "LF",
+      grammar: "Plain Text",
+    };
+    setTabs((prev) => ({ ...prev, [newId]: tab }));
+    setPaneTree((tree) =>
+      updateLeaf(tree, activePane.id, (leaf) => ({
+        ...leaf,
+        tabIds: [...leaf.tabIds, newId],
+        activeTabId: newId,
+      }))
+    );
+  }, [tabs, activePane.id]);
+
+  const saveTab = useCallback(
+    async (tabId: string) => {
+      const tab = tabs[tabId];
+      if (!tab || (tab.kind !== "file" && tab.kind !== "untitled")) return;
+
+      let targetPath = tab.path;
+      if (!targetPath) {
+        const entered = window.prompt(
+          "Save new file as (full path or relative to project):",
+          rootPath ? `${rootPath}/${tab.title}` : tab.title
+        );
+        if (!entered || !entered.trim()) return;
+        targetPath = entered.trim().startsWith("/")
+          ? entered.trim()
+          : `${rootPath}/${entered.trim()}`;
+      }
+
+      try {
+        await invoke("write_file_content", {
+          filePath: targetPath,
+          content: tab.content,
+        });
+        const newName = targetPath.split("/").pop() || targetPath;
+        setTabs((prev) => ({
+          ...prev,
+          [tabId]: {
+            ...prev[tabId],
+            kind: "file",
+            path: targetPath,
+            title: newName,
+            savedContent: prev[tabId].content,
+            dirty: false,
+            pending: false,
+            grammar: detectGrammar(targetPath, newName),
+          },
+        }));
+        notify(`Saved ${newName}`);
+        refreshGit(rootPath);
+      } catch (err) {
+        notify(`Save failed: ${String(err)}`);
+      }
+    },
+    [tabs, rootPath, notify, refreshGit]
+  );
+
+  const closeTab = useCallback(
+    (paneId: string, tabId: string) => {
+      const tab = tabs[tabId];
+      if (tab?.dirty) {
+        const proceed = window.confirm(
+          `"${tab.title}" has unsaved changes. Close anyway?`
+        );
+        if (!proceed) return;
+      }
+
+      const leaf = findLeaf(paneTree, paneId);
+      if (!leaf) return;
+
+      const idx = leaf.tabIds.indexOf(tabId);
+      const remaining = leaf.tabIds.filter((id) => id !== tabId);
+
+      // Remove tab from global map only if not open in another pane
+      setPaneTree((tree) => {
+        if (remaining.length === 0 && countLeaves(tree) > 1) {
+          const collapsed = removeLeafNode(tree, paneId);
+          if (collapsed) {
+            const first = getFirstLeaf(collapsed);
+            setActivePaneId(first.id);
+            return collapsed;
+          }
+        }
+        const nextActive =
+          leaf.activeTabId === tabId
+            ? remaining[Math.min(idx, remaining.length - 1)] || null
+            : leaf.activeTabId;
+        return updateLeaf(tree, paneId, (l) => ({
+          ...l,
+          tabIds: remaining,
+          activeTabId: nextActive,
+        }));
+      });
+
+      setTabs((prev) => {
+        const copy = { ...prev };
+        delete copy[tabId];
+        return copy;
+      });
+    },
+    [tabs, paneTree]
+  );
+
+  const splitPane = useCallback(
+    (paneId: string, direction: "horizontal" | "vertical") => {
+      const leaf = findLeaf(paneTree, paneId);
+      if (!leaf) return;
+
+      let clonedTabId: string | null = null;
+      if (leaf.activeTabId && tabs[leaf.activeTabId]) {
+        const source = tabs[leaf.activeTabId];
+        clonedTabId = nextId("split-tab");
+        setTabs((prev) => ({
+          ...prev,
+          [clonedTabId!]: { ...source, id: clonedTabId!, pending: false },
+        }));
+      }
+
+      const newPaneId = nextId("pane");
+      const newLeaf: PaneLeaf = {
+        type: "leaf",
+        id: newPaneId,
+        tabIds: clonedTabId ? [clonedTabId] : [],
+        activeTabId: clonedTabId,
+      };
+      setPaneTree((tree) => splitLeafNode(tree, paneId, direction, newLeaf));
+      setActivePaneId(newPaneId);
+    },
+    [paneTree, tabs]
+  );
+
+  const handleOpenFolderDialog = useCallback(async () => {
+    try {
+      const picked = await invoke<string | null>("pick_folder_dialog");
+      if (picked) {
+        setRootPath(picked);
+        setSelectedTreePath(picked);
+        refreshGit(picked);
+        notify(`Opened project: ${picked}`);
+        return;
+      }
+    } catch {
+      // fallback to modal
+    }
+    setOpenFolderModalOpen(true);
+  }, [refreshGit, notify]);
+
+  const openFuzzyFinder = useCallback(async () => {
+    setFuzzyFinderOpen(true);
+    if (!rootPath) return;
+    try {
+      const files = await invoke<ProjectFileEntry[]>("list_project_files", {
+        rootPath,
+        maxFiles: 4000,
+      });
+      setProjectFiles(files);
+    } catch (err) {
+      notify(String(err));
+    }
+  }, [rootPath, notify]);
+
+  const runPython = useCallback(async () => {
+    let targetScript = scriptPath;
+    if (activeTab?.kind === "file" && activeTab.path?.endsWith(".py")) {
+      if (activeTab.dirty) {
+        await saveTab(activeTab.id);
+      }
+      targetScript = activeTab.path;
+      setScriptPath(activeTab.path);
+    }
+
+    if (!targetScript.trim()) {
+      notify("No Python script specified.");
+      return;
+    }
+
+    setBottomOpen(true);
+    setBottomTab("console");
+    setLogs((prev) => [
+      ...prev,
+      { kind: "info", text: `▶ Running ${pythonPath} ${targetScript}` },
+    ]);
 
     try {
       const pid = await invoke<number>("run_python_script_command", {
         pythonPath,
-        scriptPath,
+        scriptPath: targetScript,
       });
-      console.log("Started Python process with PID:", pid);
       setActivePid(pid);
     } catch (err) {
-      console.error("Failed to run script:", err);
-      setError(String(err));
+      setLogs((prev) => [
+        ...prev,
+        { kind: "stderr", text: `[ERROR]: ${String(err)}` },
+      ]);
       setActivePid(null);
     }
-  }
+  }, [activeTab, pythonPath, scriptPath, saveTab, notify]);
 
-  async function stopRunningScript() {
+  const stopPython = useCallback(async () => {
     if (activePid === null) return;
-    setError("");
-
     try {
       await invoke("stop_python_script_command", { pid: activePid });
-      setLogs((prev) => [...prev, `[INFO]: Stop signal sent for PID ${activePid}`]);
+      setLogs((prev) => [
+        ...prev,
+        { kind: "info", text: `■ Stop signal sent to PID ${activePid}` },
+      ]);
     } catch (err) {
-      console.error("Failed to stop script:", err);
-      setError(String(err));
+      notify(String(err));
     }
-  }
+  }, [activePid, notify]);
 
-  const logBufferRef = useRef<string[]>([]);
+  const commands: CommandAction[] = useMemo(
+    () => [
+      {
+        id: "cmd-palette",
+        category: "Application",
+        label: "Toggle Command Palette",
+        shortcut: "Ctrl+Shift+P",
+        run: () => setCommandPaletteOpen((v) => !v),
+      },
+      {
+        id: "fuzzy-finder",
+        category: "Fuzzy Finder",
+        label: "Toggle File Finder",
+        shortcut: "Ctrl+P",
+        run: openFuzzyFinder,
+      },
+      {
+        id: "new-file",
+        category: "Application",
+        label: "New File",
+        shortcut: "Ctrl+N",
+        run: createNewFileTab,
+      },
+      {
+        id: "open-folder",
+        category: "Application",
+        label: "Open Folder...",
+        shortcut: "Ctrl+Shift+O",
+        run: handleOpenFolderDialog,
+      },
+      {
+        id: "save-file",
+        category: "Core",
+        label: "Save Active File",
+        shortcut: "Ctrl+S",
+        run: () => {
+          if (activeTab) saveTab(activeTab.id);
+        },
+      },
+      {
+        id: "close-tab",
+        category: "Core",
+        label: "Close Active Tab",
+        shortcut: "Ctrl+W",
+        run: () => {
+          if (activeTab) closeTab(activePane.id, activeTab.id);
+        },
+      },
+      {
+        id: "toggle-tree",
+        category: "Tree View",
+        label: "Toggle Tree View",
+        shortcut: "Ctrl+\\",
+        run: () => setTreeOpen((v) => !v),
+      },
+      {
+        id: "toggle-bottom",
+        category: "Bottom Dock",
+        label: "Toggle Python & Search Dock",
+        shortcut: "Ctrl+`",
+        run: () => setBottomOpen((v) => !v),
+      },
+      {
+        id: "find-buffer",
+        category: "Find and Replace",
+        label: "Find in Current File",
+        shortcut: "Ctrl+F",
+        run: () => {
+          setFindOpen(true);
+          setFindShowReplace(false);
+        },
+      },
+      {
+        id: "replace-buffer",
+        category: "Find and Replace",
+        label: "Replace in Current File",
+        shortcut: "Ctrl+H",
+        run: () => {
+          setFindOpen(true);
+          setFindShowReplace(true);
+        },
+      },
+      {
+        id: "project-find",
+        category: "Project Find",
+        label: "Find in Project",
+        shortcut: "Ctrl+Shift+F",
+        run: () => {
+          setBottomOpen(true);
+          setBottomTab("search");
+        },
+      },
+      {
+        id: "split-right",
+        category: "Pane",
+        label: "Split Right",
+        run: () => splitPane(activePane.id, "horizontal"),
+      },
+      {
+        id: "split-down",
+        category: "Pane",
+        label: "Split Down",
+        run: () => splitPane(activePane.id, "vertical"),
+      },
+      {
+        id: "grammar-selector",
+        category: "Grammar Selector",
+        label: "Change Syntax Grammar",
+        shortcut: "Ctrl+Shift+L",
+        run: () => setGrammarModalOpen(true),
+      },
+      {
+        id: "toggle-soft-wrap",
+        category: "Editor",
+        label: "Toggle Soft Wrap",
+        run: () => updateSettings({ softWrap: !settings.softWrap }),
+      },
+      {
+        id: "theme-one-dark",
+        category: "Theme",
+        label: "Switch to One Dark",
+        run: () => updateSettings({ uiTheme: "one-dark" }),
+      },
+      {
+        id: "theme-atom-dark",
+        category: "Theme",
+        label: "Switch to Atom Dark",
+        run: () => updateSettings({ uiTheme: "atom-dark" }),
+      },
+      {
+        id: "theme-one-light",
+        category: "Theme",
+        label: "Switch to One Light",
+        run: () => updateSettings({ uiTheme: "one-light" }),
+      },
+      {
+        id: "open-settings",
+        category: "Settings View",
+        label: "Open Settings",
+        shortcut: "Ctrl+,",
+        run: () => openSpecialTab("settings", "Settings"),
+      },
+      {
+        id: "open-welcome",
+        category: "Welcome",
+        label: "Show Welcome Guide",
+        run: () => openSpecialTab("welcome", "Welcome"),
+      },
+      {
+        id: "run-python",
+        category: "Pyre Python",
+        label: "Run Python Script",
+        shortcut: "F5",
+        run: runPython,
+      },
+      {
+        id: "stop-python",
+        category: "Pyre Python",
+        label: "Stop Running Python Script",
+        run: stopPython,
+      },
+      {
+        id: "rescan-python",
+        category: "Pyre Python",
+        label: "Re-scan Python Interpreters",
+        run: () => {
+          setBottomOpen(true);
+          setBottomTab("environments");
+          fetchInterpreters();
+        },
+      },
+    ],
+    [
+      openFuzzyFinder,
+      createNewFileTab,
+      handleOpenFolderDialog,
+      activeTab,
+      saveTab,
+      closeTab,
+      activePane.id,
+      splitPane,
+      updateSettings,
+      settings.softWrap,
+      openSpecialTab,
+      runPython,
+      stopPython,
+      fetchInterpreters,
+    ]
+  );
 
+  // Global Atom Keybindings
   useEffect(() => {
-    fetchInterpreters();
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
 
-    const pushLog = (entry: string) => {
-      logBufferRef.current.push(entry);
+      if (mod && e.shiftKey && key === "p") {
+        e.preventDefault();
+        setCommandPaletteOpen((v) => !v);
+      } else if (mod && !e.shiftKey && key === "p") {
+        e.preventDefault();
+        openFuzzyFinder();
+      } else if (mod && !e.shiftKey && key === "\\") {
+        e.preventDefault();
+        setTreeOpen((v) => !v);
+      } else if (mod && !e.shiftKey && e.key === "`") {
+        e.preventDefault();
+        setBottomOpen((v) => !v);
+      } else if (mod && !e.shiftKey && key === "s") {
+        e.preventDefault();
+        if (activeTab) saveTab(activeTab.id);
+      } else if (mod && !e.shiftKey && key === "n") {
+        e.preventDefault();
+        createNewFileTab();
+      } else if (mod && !e.shiftKey && key === "w") {
+        e.preventDefault();
+        if (activeTab) closeTab(activePane.id, activeTab.id);
+      } else if (mod && !e.shiftKey && key === "f") {
+        e.preventDefault();
+        setFindOpen(true);
+        setFindShowReplace(false);
+      } else if (mod && !e.shiftKey && key === "h") {
+        e.preventDefault();
+        setFindOpen(true);
+        setFindShowReplace(true);
+      } else if (mod && e.shiftKey && key === "f") {
+        e.preventDefault();
+        setBottomOpen(true);
+        setBottomTab("search");
+      } else if (mod && e.shiftKey && key === "l") {
+        e.preventDefault();
+        setGrammarModalOpen(true);
+      } else if (mod && e.shiftKey && key === "o") {
+        e.preventDefault();
+        handleOpenFolderDialog();
+      } else if (mod && e.key === ",") {
+        e.preventDefault();
+        openSpecialTab("settings", "Settings");
+      } else if (e.key === "F5") {
+        e.preventDefault();
+        runPython();
+      }
     };
 
-    const unlistenStdout = listen<string>("python-stdout", (event) => {
-      pushLog(`[STDOUT]: ${event.payload}`);
-    });
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    openFuzzyFinder,
+    activeTab,
+    saveTab,
+    createNewFileTab,
+    closeTab,
+    activePane.id,
+    handleOpenFolderDialog,
+    openSpecialTab,
+    runPython,
+  ]);
 
-    const unlistenStderr = listen<string>("python-stderr", (event) => {
-      pushLog(`[STDERR]: ${event.payload}`);
-    });
+  const topMenus: TopMenuGroup[] = useMemo(
+    () => [
+      {
+        id: "file",
+        label: "File",
+        items: [
+          { label: "New File", shortcut: "Ctrl+N", action: createNewFileTab },
+          { label: "Open Folder...", shortcut: "Ctrl+Shift+O", action: handleOpenFolderDialog },
+          { label: "Find File in Project...", shortcut: "Ctrl+P", action: openFuzzyFinder },
+          { separator: true },
+          {
+            label: "Save",
+            shortcut: "Ctrl+S",
+            disabled: !activeTab || (activeTab.kind !== "file" && activeTab.kind !== "untitled"),
+            action: () => activeTab && saveTab(activeTab.id),
+          },
+          { separator: true },
+          { label: "Settings", shortcut: "Ctrl+,", action: () => openSpecialTab("settings", "Settings") },
+          { separator: true },
+          {
+            label: "Close Tab",
+            shortcut: "Ctrl+W",
+            disabled: !activeTab,
+            action: () => activeTab && closeTab(activePane.id, activeTab.id),
+          },
+        ],
+      },
+      {
+        id: "edit",
+        label: "Edit",
+        items: [
+          { label: "Find in Buffer", shortcut: "Ctrl+F", action: () => { setFindOpen(true); setFindShowReplace(false); } },
+          { label: "Replace in Buffer", shortcut: "Ctrl+H", action: () => { setFindOpen(true); setFindShowReplace(true); } },
+          { separator: true },
+          { label: "Toggle Soft Wrap", action: () => updateSettings({ softWrap: !settings.softWrap }) },
+          { label: "Toggle Line Numbers", action: () => updateSettings({ showLineNumbers: !settings.showLineNumbers }) },
+          { label: "Toggle Invisibles", action: () => updateSettings({ showInvisibles: !settings.showInvisibles }) },
+        ],
+      },
+      {
+        id: "view",
+        label: "View",
+        items: [
+          { label: "Toggle Tree View", shortcut: "Ctrl+\\", action: () => setTreeOpen((v) => !v) },
+          { label: "Toggle Bottom Dock", shortcut: "Ctrl+`", action: () => setBottomOpen((v) => !v) },
+          { separator: true },
+          { label: "Split Right", action: () => splitPane(activePane.id, "horizontal") },
+          { label: "Split Down", action: () => splitPane(activePane.id, "vertical") },
+          { separator: true },
+          { label: "Zoom In", action: () => updateSettings({ fontSize: Math.min(26, settings.fontSize + 1) }) },
+          { label: "Zoom Out", action: () => updateSettings({ fontSize: Math.max(10, settings.fontSize - 1) }) },
+          { label: "Reset Zoom", action: () => updateSettings({ fontSize: 14 }) },
+        ],
+      },
+      {
+        id: "selection",
+        label: "Selection",
+        items: [
+          { label: "Select Grammar...", shortcut: "Ctrl+Shift+L", action: () => setGrammarModalOpen(true) },
+          {
+            label: "Toggle Line Ending (LF/CRLF)",
+            disabled: !activeTab,
+            action: () => {
+              if (!activeTab) return;
+              setTabs((prev) => ({
+                ...prev,
+                [activeTab.id]: {
+                  ...prev[activeTab.id],
+                  lineEnding: prev[activeTab.id].lineEnding === "LF" ? "CRLF" : "LF",
+                },
+              }));
+            },
+          },
+        ],
+      },
+      {
+        id: "find",
+        label: "Find",
+        items: [
+          { label: "Find in Buffer", shortcut: "Ctrl+F", action: () => { setFindOpen(true); setFindShowReplace(false); } },
+          { label: "Replace in Buffer", shortcut: "Ctrl+H", action: () => { setFindOpen(true); setFindShowReplace(true); } },
+          { label: "Find Next", shortcut: "Enter", action: () => searchControlRef.current?.findNext() },
+          { label: "Find Previous", shortcut: "Shift+Enter", action: () => searchControlRef.current?.findPrev() },
+          { separator: true },
+          {
+            label: "Find in Project",
+            shortcut: "Ctrl+Shift+F",
+            action: () => {
+              setBottomOpen(true);
+              setBottomTab("search");
+            },
+          },
+        ],
+      },
+      {
+        id: "packages",
+        label: "Packages",
+        items: [
+          { label: "Command Palette", shortcut: "Ctrl+Shift+P", action: () => setCommandPaletteOpen(true) },
+          { label: "Fuzzy Finder", shortcut: "Ctrl+P", action: openFuzzyFinder },
+          { separator: true },
+          { label: "Pyre Python: Run Script", shortcut: "F5", action: runPython },
+          {
+            label: "Pyre Python: Stop Script",
+            disabled: activePid === null,
+            action: stopPython,
+          },
+          {
+            label: "Pyre Python: Environments",
+            action: () => {
+              setBottomOpen(true);
+              setBottomTab("environments");
+            },
+          },
+        ],
+      },
+      {
+        id: "help",
+        label: "Help",
+        items: [
+          { label: "Welcome Guide", action: () => openSpecialTab("welcome", "Welcome") },
+          { label: "Keybindings", action: () => openSpecialTab("settings", "Settings") },
+          { separator: true },
+          {
+            label: "About Pyre IDE (Atom UI)",
+            action: () => notify("Pyre IDE · Atom One Dark UI powered by Rust + Tauri + CodeMirror 6"),
+          },
+        ],
+      },
+    ],
+    [
+      createNewFileTab,
+      handleOpenFolderDialog,
+      openFuzzyFinder,
+      activeTab,
+      saveTab,
+      openSpecialTab,
+      closeTab,
+      activePane.id,
+      updateSettings,
+      settings.softWrap,
+      settings.showLineNumbers,
+      settings.showInvisibles,
+      settings.fontSize,
+      splitPane,
+      runPython,
+      stopPython,
+      activePid,
+      notify,
+    ]
+  );
 
-    const unlistenExit = listen<PythonExitEvent>("python-exit", (event) => {
-      pushLog(`[EXIT] PID ${event.payload.pid} finished with code: ${event.payload.exit_code ?? "N/A"}`);
-      setActivePid((current) => (current === event.payload.pid ? null : current));
-    });
-
-    const flushInterval = window.setInterval(() => {
-      if (logBufferRef.current.length > 0) {
-        const batch = logBufferRef.current.splice(0, logBufferRef.current.length);
-        setLogs((prev) => [...prev.slice(-450), ...batch]);
-      }
-    }, 80);
-
-    return () => {
-      window.clearInterval(flushInterval);
-      if (logBufferRef.current.length > 0) {
-        const remaining = logBufferRef.current.splice(0, logBufferRef.current.length);
-        setLogs((prev) => [...prev.slice(-450), ...remaining]);
-      }
-      unlistenStdout.then((f) => f());
-      unlistenStderr.then((f) => f());
-      unlistenExit.then((f) => f());
+  // Mouse drag resizers
+  const startTreeResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = treeWidth;
+    const onMove = (ev: MouseEvent) => {
+      setTreeWidth(Math.max(170, Math.min(520, startW + (ev.clientX - startX))));
     };
-  }, []);
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
 
-  useEffect(() => {
-    logsEndRef.current?.scrollIntoView({ behavior: "auto" });
-  }, [logs]);
+  const startBottomResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = bottomHeight;
+    const onMove = (ev: MouseEvent) => {
+      setBottomHeight(Math.max(120, Math.min(520, startH - (ev.clientY - startY))));
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  const renderPaneNode = (node: PaneNode): React.ReactNode => {
+    if (node.type === "split") {
+      return (
+        <div
+          key={node.id}
+          className={`atom-pane-split ${node.direction}`}
+        >
+          <div style={{ flex: node.ratio, minWidth: 0, minHeight: 0, display: "flex" }}>
+            {renderPaneNode(node.first)}
+          </div>
+          <div
+            className={node.direction === "horizontal" ? "atom-resizer-v" : "atom-resizer-h"}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              const container = e.currentTarget.parentElement;
+              if (!container) return;
+              const rect = container.getBoundingClientRect();
+              const onMove = (ev: MouseEvent) => {
+                const r =
+                  node.direction === "horizontal"
+                    ? (ev.clientX - rect.left) / rect.width
+                    : (ev.clientY - rect.top) / rect.height;
+                setPaneTree((tree) => updateSplitRatio(tree, node.id, r));
+              };
+              const onUp = () => {
+                window.removeEventListener("mousemove", onMove);
+                window.removeEventListener("mouseup", onUp);
+              };
+              window.addEventListener("mousemove", onMove);
+              window.addEventListener("mouseup", onUp);
+            }}
+          />
+          <div style={{ flex: 1 - node.ratio, minWidth: 0, minHeight: 0, display: "flex" }}>
+            {renderPaneNode(node.second)}
+          </div>
+        </div>
+      );
+    }
+
+    const paneTabs = node.tabIds.map((id) => tabs[id]).filter(Boolean);
+    const paneActiveTab = node.activeTabId ? tabs[node.activeTabId] || null : null;
+    const isFocusedPane = node.id === activePane.id;
+
+    return (
+      <div
+        key={node.id}
+        className="atom-pane"
+        onMouseDown={() => setActivePaneId(node.id)}
+      >
+        <TabBar
+          paneId={node.id}
+          tabs={paneTabs}
+          activeTabId={node.activeTabId}
+          onSelectTab={(pid, tid) => {
+            setActivePaneId(pid);
+            setPaneTree((tree) =>
+              updateLeaf(tree, pid, (l) => ({ ...l, activeTabId: tid }))
+            );
+          }}
+          onMakePermanent={(tid) => {
+            setTabs((prev) =>
+              prev[tid] ? { ...prev, [tid]: { ...prev[tid], pending: false } } : prev
+            );
+          }}
+          onCloseTab={closeTab}
+          onCloseOtherTabs={(pid, keepId) => {
+            const leaf = findLeaf(paneTree, pid);
+            const toRemove = leaf ? leaf.tabIds.filter((id) => id !== keepId) : [];
+            setPaneTree((tree) =>
+              updateLeaf(tree, pid, (l) => ({
+                ...l,
+                tabIds: l.tabIds.filter((id) => id === keepId),
+                activeTabId: keepId,
+              }))
+            );
+            setTabs((prev) => {
+              const next = { ...prev };
+              for (const id of toRemove) delete next[id];
+              return next;
+            });
+          }}
+          onCloseAllTabs={(pid) => {
+            const leaf = findLeaf(paneTree, pid);
+            const toRemove = leaf ? leaf.tabIds : [];
+            setPaneTree((tree) =>
+              updateLeaf(tree, pid, (l) => ({
+                ...l,
+                tabIds: [],
+                activeTabId: null,
+              }))
+            );
+            setTabs((prev) => {
+              const next = { ...prev };
+              for (const id of toRemove) delete next[id];
+              return next;
+            });
+          }}
+          onSplitPane={splitPane}
+          onCopyPath={(p) => {
+            navigator.clipboard?.writeText(p);
+            notify(`Copied path: ${p}`);
+          }}
+        />
+
+        <div className="atom-pane-body">
+          {!paneActiveTab ? (
+            <div className="atom-empty-pane">
+              <svg width="72" height="72" viewBox="0 0 120 120" fill="none" style={{ opacity: 0.35 }}>
+                <circle cx="60" cy="60" r="7" fill="#9da5b4" />
+                <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(-30 60 60)" stroke="#9da5b4" strokeWidth="2.4" />
+                <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(30 60 60)" stroke="#9da5b4" strokeWidth="2.4" />
+                <ellipse cx="60" cy="60" rx="46" ry="18" transform="rotate(90 60 60)" stroke="#9da5b4" strokeWidth="2.4" />
+              </svg>
+              <div className="atom-empty-pane-keys">
+                <div className="atom-empty-pane-row">
+                  <span>Show Command Palette</span>
+                  <span className="atom-kbd">Ctrl+Shift+P</span>
+                </div>
+                <div className="atom-empty-pane-row">
+                  <span>Find File in Project</span>
+                  <span className="atom-kbd">Ctrl+P</span>
+                </div>
+                <div className="atom-empty-pane-row">
+                  <span>Toggle Tree View</span>
+                  <span className="atom-kbd">Ctrl+\</span>
+                </div>
+                <div className="atom-empty-pane-row">
+                  <span>Open Settings</span>
+                  <span className="atom-kbd">Ctrl+,</span>
+                </div>
+              </div>
+            </div>
+          ) : paneActiveTab.kind === "welcome" ? (
+            <WelcomeTab
+              settings={settings}
+              onUpdateSettings={updateSettings}
+              onOpenFolder={handleOpenFolderDialog}
+              onNewFile={createNewFileTab}
+              onOpenFuzzyFinder={openFuzzyFinder}
+              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+              onOpenSettings={() => openSpecialTab("settings", "Settings")}
+              onOpenPythonConsole={() => {
+                setBottomOpen(true);
+                setBottomTab("console");
+              }}
+            />
+          ) : paneActiveTab.kind === "settings" ? (
+            <SettingsTab
+              settings={settings}
+              interpreters={interpreters}
+              onUpdateSettings={updateSettings}
+              onRescanInterpreters={fetchInterpreters}
+            />
+          ) : (
+            <CodeEditor
+              tab={paneActiveTab}
+              settings={settings}
+              isActivePane={isFocusedPane}
+              searchTerm={searchTerm}
+              replaceTerm={replaceTerm}
+              caseSensitive={caseSensitive}
+              useRegex={useRegex}
+              wholeWord={wholeWord}
+              searchOpen={findOpen}
+              onFocusPane={() => setActivePaneId(node.id)}
+              onChangeContent={(tabId, nextContent) => {
+                setTabs((prev) => {
+                  const current = prev[tabId];
+                  if (!current) return prev;
+                  return {
+                    ...prev,
+                    [tabId]: {
+                      ...current,
+                      content: nextContent,
+                      dirty: nextContent !== current.savedContent,
+                      pending: false,
+                    },
+                  };
+                });
+              }}
+              onCursorChange={setCursor}
+              onSave={saveTab}
+              onRegisterSearchControl={(ctrl) => {
+                if (isFocusedPane) {
+                  searchControlRef.current = ctrl;
+                }
+              }}
+            />
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const projectName = rootPath ? rootPath.split("/").pop() || rootPath : "No Project";
 
   return (
-    <main className="container">
-      <h1>Pyre IDE - Python Engine Bridge</h1>
+    <div className="atom-app-shell" data-atom-theme={settings.uiTheme}>
+      <MenuBar
+        menus={topMenus}
+        projectTitle={
+          activeTab?.path
+            ? `${activeTab.title} — ${projectName}`
+            : `${projectName} — Pyre IDE`
+        }
+        activePid={activePid}
+        canRunActivePython={Boolean(activeTab?.path?.endsWith(".py"))}
+        onRunPython={runPython}
+        onStopPython={stopPython}
+      />
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-
-      <div style={{ marginTop: "20px", textAlign: "left" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "12px" }}>
-          <label>
-            <strong>Python Path:</strong>{" "}
-            <input
-              type="text"
-              value={pythonPath}
-              onChange={(e) => setPythonPath(e.target.value)}
-              style={{ width: "360px", marginLeft: "8px" }}
-            />
-          </label>
-          <label>
-            <strong>Script Path:</strong>{" "}
-            <input
-              type="text"
-              value={scriptPath}
-              onChange={(e) => setScriptPath(e.target.value)}
-              style={{ width: "360px", marginLeft: "14px" }}
-            />
-          </label>
-        </div>
-
-        <div style={{ marginBottom: "15px", display: "flex", gap: "10px", alignItems: "center" }}>
-          <button onClick={runTestScript} disabled={activePid !== null}>
-            {activePid !== null ? `Running (PID ${activePid})` : "Run Python Script"}
-          </button>
-          <button onClick={stopRunningScript} disabled={activePid === null}>
-            Stop Script
-          </button>
-          <button onClick={fetchInterpreters}>
-            Re-scan Interpreters
-          </button>
-          <button onClick={() => setLogs([])}>
-            Clear Logs
-          </button>
-        </div>
-
-        <h3>Live Script Output:</h3>
-        <div
-          style={{
-            background: "#1e1e1e",
-            color: "#00ffcc",
-            padding: "10px",
-            borderRadius: "5px",
-            height: "180px",
-            overflowY: "auto",
-            fontFamily: "monospace",
-          }}
-        >
-          {logs.length === 0 ? (
-            <p style={{ color: "#888" }}>No output yet. Click &apos;Run Python Script&apos;.</p>
-          ) : (
-            logs.map((log, idx) => (
-              <div
-                key={idx}
-                style={{
-                  color: log.startsWith("[STDERR]")
-                    ? "#ff6b6b"
-                    : log.startsWith("[EXIT]")
-                      ? "#ffd166"
-                      : "#00ffcc",
-                }}
-              >
-                {log}
+      <main className="atom-workspace">
+        <div className="atom-workspace-horizontal">
+          {treeOpen && (
+            <>
+              <div className="atom-dock left" style={{ width: `${treeWidth}px` }}>
+                <TreeView
+                  rootPath={rootPath}
+                  selectedPath={selectedTreePath}
+                  gitStatuses={gitInfo.statuses}
+                  showHiddenFiles={settings.showHiddenFiles}
+                  onSelectPath={setSelectedTreePath}
+                  onOpenFile={(p, perm) => openFile(p, perm)}
+                  onOpenFolderPrompt={handleOpenFolderDialog}
+                  onRefreshGit={() => refreshGit(rootPath)}
+                  onNotify={notify}
+                />
               </div>
-            ))
+              <div className="atom-resizer-v" onMouseDown={startTreeResize} />
+            </>
           )}
-          <div ref={logsEndRef} />
+
+          <div className="atom-workspace-center">
+            {/* Atom-style edge dock toggle pill for Left Tree View */}
+            <button
+              type="button"
+              className="atom-dock-toggle-pill left"
+              title={treeOpen ? "Collapse Tree View (Ctrl+\\)" : "Expand Tree View (Ctrl+\\)"}
+              onClick={() => setTreeOpen((v) => !v)}
+            >
+              {treeOpen ? <ChevronLeft size={11} /> : <ChevronRight size={11} />}
+            </button>
+
+            <div className="atom-pane-container">{renderPaneNode(paneTree)}</div>
+
+            <FindAndReplaceBar
+              open={findOpen}
+              showReplace={findShowReplace}
+              searchTerm={searchTerm}
+              replaceTerm={replaceTerm}
+              caseSensitive={caseSensitive}
+              useRegex={useRegex}
+              wholeWord={wholeWord}
+              matchStats={matchStats}
+              onChangeSearch={setSearchTerm}
+              onChangeReplace={setReplaceTerm}
+              onToggleCaseSensitive={() => setCaseSensitive((v) => !v)}
+              onToggleRegex={() => setUseRegex((v) => !v)}
+              onToggleWholeWord={() => setWholeWord((v) => !v)}
+              onFindNext={() => searchControlRef.current?.findNext()}
+              onFindPrev={() => searchControlRef.current?.findPrev()}
+              onReplaceNext={() => searchControlRef.current?.replaceNext()}
+              onReplaceAll={() => searchControlRef.current?.replaceAll()}
+              onClose={() => setFindOpen(false)}
+            />
+
+            {/* Atom-style edge dock toggle pill for Bottom Dock */}
+            {!bottomOpen && (
+              <button
+                type="button"
+                className="atom-dock-toggle-pill bottom"
+                title="Open Bottom Dock (Ctrl+`)"
+                onClick={() => setBottomOpen(true)}
+              >
+                <ChevronUp size={11} />
+              </button>
+            )}
+          </div>
         </div>
 
-        <h3>Discovered Python Environments:</h3>
-        {loading && <p>Scanning system for Python interpreters...</p>}
-        {error && <p style={{ color: "red" }}>Error: {error}</p>}
+        {bottomOpen && (
+          <>
+            <div className="atom-resizer-h" onMouseDown={startBottomResize} />
+            <BottomDock
+              open={bottomOpen}
+              height={bottomHeight}
+              activeTab={bottomTab}
+              rootPath={rootPath}
+              logs={logs}
+              activePid={activePid}
+              pythonPath={pythonPath}
+              scriptPath={scriptPath}
+              interpreters={interpreters}
+              loadingInterpreters={loadingInterpreters}
+              onChangeTab={setBottomTab}
+              onClose={() => setBottomOpen(false)}
+              onChangePythonPath={setPythonPath}
+              onChangeScriptPath={setScriptPath}
+              onRunScript={runPython}
+              onStopScript={stopPython}
+              onClearLogs={() => setLogs([])}
+              onRescanInterpreters={fetchInterpreters}
+              onOpenSearchMatch={(path, line) => openFile(path, true, line)}
+              onNotify={notify}
+            />
+          </>
+        )}
+      </main>
 
-        <ul>
-          {interpreters.map((item, index) => (
-            <li key={index}>
-              <code>{typeof item === "string" ? item : JSON.stringify(item)}</code>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </main>
+      <StatusBar
+        activeTab={activeTab}
+        cursor={cursor}
+        gitInfo={gitInfo}
+        treeOpen={treeOpen}
+        bottomOpen={bottomOpen}
+        pythonPath={pythonPath}
+        activePid={activePid}
+        notification={notification}
+        onToggleTree={() => setTreeOpen((v) => !v)}
+        onToggleBottom={() => setBottomOpen((v) => !v)}
+        onOpenGrammarSelector={() => setGrammarModalOpen(true)}
+        onOpenEnvironments={() => {
+          setBottomOpen(true);
+          setBottomTab("environments");
+        }}
+        onToggleLineEnding={() => {
+          if (!activeTab) return;
+          setTabs((prev) => ({
+            ...prev,
+            [activeTab.id]: {
+              ...prev[activeTab.id],
+              lineEnding: prev[activeTab.id].lineEnding === "LF" ? "CRLF" : "LF",
+            },
+          }));
+        }}
+      />
+
+      <CommandPaletteModal
+        open={commandPaletteOpen}
+        commands={commands}
+        onClose={() => setCommandPaletteOpen(false)}
+      />
+
+      <FuzzyFinderModal
+        open={fuzzyFinderOpen}
+        files={projectFiles}
+        onSelectFile={(p) => openFile(p, true)}
+        onClose={() => setFuzzyFinderOpen(false)}
+      />
+
+      <GrammarSelectorModal
+        open={grammarModalOpen}
+        grammars={ATOM_GRAMMARS}
+        currentGrammar={activeTab?.grammar || "Plain Text"}
+        onSelectGrammar={(grammar) => {
+          if (!activeTab) return;
+          setTabs((prev) => ({
+            ...prev,
+            [activeTab.id]: { ...prev[activeTab.id], grammar },
+          }));
+        }}
+        onClose={() => setGrammarModalOpen(false)}
+      />
+
+      <OpenFolderModal
+        open={openFolderModalOpen}
+        currentPath={rootPath}
+        onOpenPath={(newPath) => {
+          setRootPath(newPath);
+          setSelectedTreePath(newPath);
+          refreshGit(newPath);
+          notify(`Opened folder: ${newPath}`);
+        }}
+        onClose={() => setOpenFolderModalOpen(false)}
+      />
+    </div>
   );
 }
 

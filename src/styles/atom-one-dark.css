@@ -1,0 +1,1351 @@
+/* ==========================================================================
+   ATOM ONE DARK UI & ATOM DARK / ONE LIGHT THEME VARIABLES
+   Faithful reproduction of Atom's One Dark UI (ui-variables.less)
+   ========================================================================== */
+
+:root,
+[data-atom-theme="one-dark"] {
+  --atom-font-family: "BlinkMacSystemFont", "Segoe UI", "Ubuntu", "Cantarell", "Helvetica Neue", sans-serif;
+  --atom-mono-font: "JetBrains Mono", "Fira Code", "Hack", "DejaVu Sans Mono", "Menlo", "Consolas", monospace;
+
+  --base-bg: #282c34;
+  --tool-panel-bg: #21252b;
+  --inset-panel-bg: #1b1d23;
+  --input-bg: #1b1d23;
+  --input-border: #181a1f;
+  --pane-border: #181a1f;
+  --panel-border: #181a1f;
+  --tab-bar-bg: #21252b;
+  --tab-bg: #21252b;
+  --tab-bg-active: #282c34;
+  --tab-border: #181a1f;
+  --tree-bg: #21252b;
+  --tree-selected-bg: #2c313a;
+  --tree-hover-bg: rgba(255, 255, 255, 0.04);
+  --status-bar-bg: #21252b;
+  --menu-bar-bg: #21252b;
+  --button-bg: #353b45;
+  --button-bg-hover: #3e4451;
+  --button-border: #181a1f;
+  --overlay-bg: #21252b;
+
+  --text-color: #9da5b4;
+  --text-color-subtle: #636d83;
+  --text-color-highlight: #d7dae0;
+  --text-color-selected: #ffffff;
+
+  --accent-color: #528bff;
+  --accent-text: #ffffff;
+  --status-info: #6494ed;
+  --status-success: #73c991;
+  --status-warning: #e2c08d;
+  --status-error: #ff6347;
+  --status-ignored: #636d83;
+
+  --scrollbar-track: #21252b;
+  --scrollbar-thumb: #3b4048;
+  --scrollbar-thumb-hover: #4b5263;
+}
+
+[data-atom-theme="atom-dark"] {
+  --base-bg: #1d1f21;
+  --tool-panel-bg: #161719;
+  --inset-panel-bg: #111314;
+  --input-bg: #111314;
+  --input-border: #0b0c0d;
+  --pane-border: #0b0c0d;
+  --panel-border: #0b0c0d;
+  --tab-bar-bg: #161719;
+  --tab-bg: #161719;
+  --tab-bg-active: #1d1f21;
+  --tab-border: #0b0c0d;
+  --tree-bg: #161719;
+  --tree-selected-bg: #272a2e;
+  --tree-hover-bg: rgba(255, 255, 255, 0.04);
+  --status-bar-bg: #161719;
+  --menu-bar-bg: #161719;
+  --button-bg: #2c2f33;
+  --button-bg-hover: #373b40;
+  --button-border: #0b0c0d;
+  --overlay-bg: #161719;
+
+  --text-color: #aaaaaa;
+  --text-color-subtle: #555555;
+  --text-color-highlight: #ffffff;
+  --text-color-selected: #ffffff;
+  --accent-color: #528bff;
+}
+
+[data-atom-theme="one-light"] {
+  --base-bg: #fafafa;
+  --tool-panel-bg: #eaeaeb;
+  --inset-panel-bg: #ffffff;
+  --input-bg: #ffffff;
+  --input-border: #d0d0d2;
+  --pane-border: #dbdbdc;
+  --panel-border: #dbdbdc;
+  --tab-bar-bg: #eaeaeb;
+  --tab-bg: #eaeaeb;
+  --tab-bg-active: #fafafa;
+  --tab-border: #dbdbdc;
+  --tree-bg: #eaeaeb;
+  --tree-selected-bg: #dbdbdc;
+  --tree-hover-bg: rgba(0, 0, 0, 0.04);
+  --status-bar-bg: #eaeaeb;
+  --menu-bar-bg: #eaeaeb;
+  --button-bg: #dededf;
+  --button-bg-hover: #d2d2d4;
+  --button-border: #c5c5c7;
+  --overlay-bg: #f0f0f1;
+
+  --text-color: #383a42;
+  --text-color-subtle: #8b8c91;
+  --text-color-highlight: #121417;
+  --text-color-selected: #121417;
+
+  --accent-color: #526fff;
+  --status-info: #4078f2;
+  --status-success: #2ea44f;
+  --status-warning: #b08800;
+  --status-error: #e45649;
+  --status-ignored: #9d9d9f;
+
+  --scrollbar-track: #eaeaeb;
+  --scrollbar-thumb: #c4c4c6;
+  --scrollbar-thumb-hover: #a8a8ac;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--base-bg);
+  color: var(--text-color);
+  font-family: var(--atom-font-family);
+  font-size: 12px;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 0;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* ==========================================================================
+   ATOM MENU BAR (Linux/Windows classic menu bar)
+   ========================================================================== */
+
+.atom-app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  background: var(--base-bg);
+}
+
+.atom-menu-bar {
+  height: 26px;
+  min-height: 26px;
+  background-color: var(--menu-bar-bg);
+  border-bottom: 1px solid var(--pane-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  font-size: 12px;
+  z-index: 50;
+}
+
+.atom-menu-items {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.atom-menu-item-wrap {
+  position: relative;
+}
+
+.atom-menu-trigger {
+  background: transparent;
+  border: none;
+  color: var(--text-color);
+  padding: 3px 8px;
+  border-radius: 3px;
+  font-size: 12px;
+  cursor: default;
+  font-family: inherit;
+}
+
+.atom-menu-trigger:hover,
+.atom-menu-trigger.open {
+  background: var(--tree-selected-bg);
+  color: var(--text-color-highlight);
+}
+
+.atom-menu-dropdown {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  min-width: 235px;
+  background: var(--overlay-bg);
+  border: 1px solid var(--pane-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  border-radius: 3px;
+  padding: 4px 0;
+  z-index: 200;
+}
+
+.atom-menu-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: var(--text-color);
+  padding: 5px 14px;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.atom-menu-option:hover:not(:disabled) {
+  background: var(--accent-color);
+  color: var(--accent-text);
+}
+
+.atom-menu-option:hover:not(:disabled) .atom-menu-shortcut {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.atom-menu-option:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.atom-menu-shortcut {
+  color: var(--text-color-subtle);
+  font-size: 11px;
+  margin-left: 18px;
+}
+
+.atom-menu-separator {
+  height: 1px;
+  background: var(--pane-border);
+  margin: 4px 0;
+}
+
+.atom-menu-right-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.atom-title-pill {
+  font-size: 11px;
+  color: var(--text-color-subtle);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.atom-run-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 3px;
+  border: 1px solid var(--button-border);
+  background: var(--button-bg);
+  color: var(--text-color-highlight);
+  font-size: 11px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.atom-run-quick-btn:hover {
+  background: var(--button-bg-hover);
+}
+
+.atom-run-quick-btn.running {
+  background: rgba(224, 108, 117, 0.2);
+  border-color: #e06c75;
+  color: #e06c75;
+}
+
+/* ==========================================================================
+   ATOM WORKSPACE & DOCKS
+   ========================================================================== */
+
+.atom-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+.atom-workspace-horizontal {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  position: relative;
+  overflow: hidden;
+}
+
+.atom-workspace-center {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.atom-dock {
+  background: var(--tool-panel-bg);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.atom-dock.left {
+  border-right: 1px solid var(--pane-border);
+}
+
+.atom-dock.bottom {
+  border-top: 1px solid var(--pane-border);
+}
+
+.atom-dock-toggle-pill {
+  position: absolute;
+  z-index: 30;
+  background: var(--tool-panel-bg);
+  border: 1px solid var(--pane-border);
+  color: var(--text-color-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 0.15s, color 0.15s, background-color 0.15s;
+}
+
+.atom-dock-toggle-pill:hover {
+  opacity: 1;
+  color: var(--text-color-highlight);
+  background: var(--button-bg);
+}
+
+.atom-dock-toggle-pill.left {
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 44px;
+  border-left: none;
+  border-radius: 0 4px 4px 0;
+}
+
+.atom-dock-toggle-pill.bottom {
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 14px;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+}
+
+.atom-resizer-v {
+  width: 4px;
+  cursor: col-resize;
+  background: transparent;
+  flex-shrink: 0;
+  margin-left: -2px;
+  z-index: 20;
+}
+
+.atom-resizer-v:hover,
+.atom-resizer-v.active {
+  background: var(--accent-color);
+}
+
+.atom-resizer-h {
+  height: 4px;
+  cursor: row-resize;
+  background: transparent;
+  flex-shrink: 0;
+  margin-top: -2px;
+  z-index: 20;
+}
+
+.atom-resizer-h:hover,
+.atom-resizer-h.active {
+  background: var(--accent-color);
+}
+
+/* ==========================================================================
+   ATOM TREE VIEW
+   ========================================================================== */
+
+.atom-tree-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--tree-bg);
+  color: var(--text-color);
+  font-size: 12px;
+}
+
+.atom-tree-header {
+  height: 30px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--pane-border);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-color-subtle);
+}
+
+.atom-tree-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.atom-icon-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-color-subtle);
+  width: 22px;
+  height: 22px;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.atom-icon-btn:hover {
+  background: var(--tree-selected-bg);
+  color: var(--text-color-highlight);
+}
+
+.atom-tree-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 0 18px 0;
+}
+
+.atom-tree-row {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  padding-right: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  position: relative;
+  color: var(--text-color);
+}
+
+.atom-tree-row:hover {
+  background: var(--tree-hover-bg);
+}
+
+.atom-tree-row.selected {
+  background: var(--tree-selected-bg);
+  color: var(--text-color-highlight);
+}
+
+.atom-tree-row.selected::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent-color);
+}
+
+.atom-tree-row.root-row {
+  font-weight: 600;
+  color: var(--text-color-highlight);
+  height: 26px;
+}
+
+.atom-tree-row.status-modified .atom-tree-name {
+  color: var(--status-warning);
+}
+
+.atom-tree-row.status-added .atom-tree-name {
+  color: var(--status-success);
+}
+
+.atom-tree-row.status-ignored .atom-tree-name,
+.atom-tree-row.status-hidden .atom-tree-name {
+  color: var(--status-ignored);
+}
+
+.atom-tree-chevron {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-color-subtle);
+  flex-shrink: 0;
+  margin-right: 3px;
+}
+
+.atom-tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: 6px;
+}
+
+.atom-tree-inline-input {
+  margin-left: 6px;
+  height: 20px;
+  background: var(--input-bg);
+  border: 1px solid var(--accent-color);
+  color: var(--text-color-highlight);
+  font-size: 12px;
+  padding: 0 6px;
+  border-radius: 2px;
+  outline: none;
+  flex: 1;
+  min-width: 80px;
+  font-family: inherit;
+}
+
+/* ==========================================================================
+   ATOM TAB BAR & PANES (Signature One Dark Tabs)
+   ========================================================================== */
+
+.atom-pane-container {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.atom-pane-split {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+
+.atom-pane-split.horizontal {
+  flex-direction: row;
+}
+
+.atom-pane-split.vertical {
+  flex-direction: column;
+}
+
+.atom-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--base-bg);
+  position: relative;
+}
+
+.atom-tab-bar {
+  height: 36px;
+  min-height: 36px;
+  background: var(--tab-bar-bg);
+  border-bottom: 1px solid var(--tab-border);
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.atom-tab-bar::-webkit-scrollbar {
+  height: 3px;
+}
+
+.atom-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 110px;
+  max-width: 210px;
+  flex: 1 1 140px;
+  padding: 0 28px 0 12px;
+  background: var(--tab-bg);
+  color: var(--text-color-subtle);
+  border-right: 1px solid var(--tab-border);
+  cursor: pointer;
+  font-size: 12px;
+  transition: color 0.1s;
+}
+
+.atom-tab:hover {
+  color: var(--text-color-highlight);
+}
+
+.atom-tab.active {
+  background: var(--tab-bg-active);
+  color: var(--text-color-highlight);
+  height: 36px;
+  z-index: 2;
+}
+
+/* Signature Atom One Dark 2px left blue bar on active tab */
+.atom-tab.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent-color);
+  pointer-events: none;
+}
+
+/* Active tab merges down over bottom border into editor */
+.atom-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--tab-bg-active);
+  pointer-events: none;
+}
+
+.atom-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.atom-tab.pending .atom-tab-title {
+  font-style: italic;
+}
+
+.atom-tab-close {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  border: none;
+  background: transparent;
+  color: var(--text-color-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0;
+  transition: opacity 0.1s, background-color 0.1s;
+}
+
+.atom-tab:hover .atom-tab-close,
+.atom-tab.active .atom-tab-close,
+.atom-tab.modified .atom-tab-close {
+  opacity: 1;
+}
+
+.atom-tab-close:hover {
+  background: var(--button-bg);
+  color: var(--text-color-highlight);
+}
+
+.atom-tab-modified-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-color);
+}
+
+.atom-tab.modified .atom-tab-close .atom-tab-x {
+  display: none;
+}
+
+.atom-tab.modified .atom-tab-close:hover .atom-tab-x {
+  display: flex;
+}
+
+.atom-tab.modified .atom-tab-close:hover .atom-tab-modified-dot {
+  display: none;
+}
+
+.atom-tab-bar-actions {
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.atom-pane-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--base-bg);
+}
+
+.atom-empty-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-color-subtle);
+  gap: 10px;
+}
+
+.atom-empty-pane-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.atom-empty-pane-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.atom-kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-family: var(--atom-mono-font);
+  color: var(--text-color);
+  background: var(--tool-panel-bg);
+  border: 1px solid var(--pane-border);
+  border-radius: 3px;
+  box-shadow: inset 0 -1px 0 var(--pane-border);
+}
+
+/* ==========================================================================
+   ATOM WELCOME TAB
+   ========================================================================== */
+
+.atom-welcome {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 28px;
+  background: var(--base-bg);
+}
+
+.atom-welcome-container {
+  max-width: 780px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.atom-welcome-logo {
+  margin-bottom: 16px;
+}
+
+.atom-welcome-title {
+  margin: 0 0 6px 0;
+  font-size: 28px;
+  font-weight: 300;
+  color: var(--text-color-highlight);
+  letter-spacing: 0.02em;
+}
+
+.atom-welcome-subtitle {
+  margin: 0 0 28px 0;
+  font-size: 14px;
+  color: var(--text-color-subtle);
+}
+
+.atom-welcome-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(240px, 1fr));
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 24px;
+}
+
+.atom-welcome-card {
+  background: var(--tool-panel-bg);
+  border: 1px solid var(--pane-border);
+  border-radius: 4px;
+  padding: 16px 18px;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.atom-welcome-card:hover {
+  border-color: var(--accent-color);
+  background: var(--tree-selected-bg);
+}
+
+.atom-welcome-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color-highlight);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.atom-welcome-card-desc {
+  font-size: 12px;
+  color: var(--text-color-subtle);
+  line-height: 1.45;
+}
+
+.atom-welcome-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-color-subtle);
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   ATOM FIND & REPLACE BAR
+   ========================================================================== */
+
+.atom-find-panel {
+  background: var(--tool-panel-bg);
+  border-top: 1px solid var(--pane-border);
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.atom-find-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.atom-find-input-wrap {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.atom-find-input {
+  width: 100%;
+  height: 26px;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 3px;
+  color: var(--text-color-highlight);
+  padding: 0 76px 0 8px;
+  font-size: 12px;
+  font-family: var(--atom-mono-font);
+  outline: none;
+}
+
+.atom-find-input:focus {
+  border-color: var(--accent-color);
+}
+
+.atom-find-count {
+  position: absolute;
+  right: 8px;
+  font-size: 11px;
+  color: var(--text-color-subtle);
+  pointer-events: none;
+}
+
+.atom-btn-group {
+  display: inline-flex;
+}
+
+.atom-btn {
+  height: 26px;
+  padding: 0 10px;
+  background: var(--button-bg);
+  border: 1px solid var(--button-border);
+  color: var(--text-color);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.atom-btn:hover {
+  background: var(--button-bg-hover);
+  color: var(--text-color-highlight);
+}
+
+.atom-btn.selected {
+  background: var(--accent-color);
+  color: var(--accent-text);
+  border-color: var(--accent-color);
+}
+
+.atom-btn-group .atom-btn:first-child {
+  border-radius: 3px 0 0 3px;
+}
+
+.atom-btn-group .atom-btn:last-child {
+  border-radius: 0 3px 3px 0;
+}
+
+.atom-btn-group .atom-btn:only-child {
+  border-radius: 3px;
+}
+
+.atom-btn-group .atom-btn + .atom-btn {
+  margin-left: -1px;
+}
+
+.atom-btn.primary {
+  background: var(--accent-color);
+  color: var(--accent-text);
+  border-color: var(--accent-color);
+  border-radius: 3px;
+}
+
+.atom-btn.single {
+  border-radius: 3px;
+}
+
+/* ==========================================================================
+   ATOM SETTINGS VIEW
+   ========================================================================== */
+
+.atom-settings-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: var(--base-bg);
+}
+
+.atom-settings-sidebar {
+  width: 210px;
+  flex-shrink: 0;
+  background: var(--tool-panel-bg);
+  border-right: 1px solid var(--pane-border);
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.atom-settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 18px;
+  color: var(--text-color);
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+  font-family: inherit;
+  position: relative;
+}
+
+.atom-settings-nav-item:hover {
+  background: var(--tree-hover-bg);
+  color: var(--text-color-highlight);
+}
+
+.atom-settings-nav-item.active {
+  background: var(--tree-selected-bg);
+  color: var(--text-color-highlight);
+}
+
+.atom-settings-nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent-color);
+}
+
+.atom-settings-content {
+  flex: 1;
+  overflow: auto;
+  padding: 28px 36px;
+}
+
+.atom-settings-section {
+  max-width: 700px;
+}
+
+.atom-settings-h1 {
+  margin: 0 0 6px 0;
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--text-color-highlight);
+}
+
+.atom-settings-desc {
+  margin: 0 0 24px 0;
+  color: var(--text-color-subtle);
+  font-size: 13px;
+}
+
+.atom-control-group {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--pane-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.atom-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.atom-control-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color-highlight);
+}
+
+.atom-control-sub {
+  font-size: 12px;
+  color: var(--text-color-subtle);
+}
+
+.atom-input,
+.atom-select {
+  height: 28px;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--text-color-highlight);
+  border-radius: 3px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+}
+
+.atom-input:focus,
+.atom-select:focus {
+  border-color: var(--accent-color);
+}
+
+/* ==========================================================================
+   ATOM BOTTOM DOCK (Console, Python Envs, Project Search)
+   ========================================================================== */
+
+.atom-dock-tabs {
+  height: 28px;
+  background: var(--tab-bar-bg);
+  border-bottom: 1px solid var(--pane-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+}
+
+.atom-dock-tab-list {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+}
+
+.atom-dock-tab {
+  height: 100%;
+  padding: 0 12px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-color-subtle);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: inherit;
+}
+
+.atom-dock-tab:hover {
+  color: var(--text-color-highlight);
+}
+
+.atom-dock-tab.active {
+  color: var(--text-color-highlight);
+  border-bottom-color: var(--accent-color);
+}
+
+.atom-dock-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--inset-panel-bg);
+}
+
+.atom-console-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--tool-panel-bg);
+  border-bottom: 1px solid var(--pane-border);
+}
+
+.atom-console-output {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 12px;
+  font-family: var(--atom-mono-font);
+  font-size: 12px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+.atom-log-line {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.atom-log-line.stdout {
+  color: #abb2bf;
+}
+
+.atom-log-line.stderr {
+  color: #e06c75;
+}
+
+.atom-log-line.info {
+  color: #61afef;
+}
+
+.atom-log-line.exit {
+  color: #e5c07b;
+}
+
+/* ==========================================================================
+   ATOM OVERLAYS (Command Palette, Fuzzy Finder, Grammar Picker)
+   ========================================================================== */
+
+.atom-overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.28);
+  z-index: 300;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 48px;
+}
+
+.atom-modal {
+  width: 540px;
+  max-width: calc(100vw - 32px);
+  background: var(--overlay-bg);
+  border: 1px solid var(--pane-border);
+  border-radius: 4px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.atom-modal-header {
+  padding: 10px 10px 8px 10px;
+  border-bottom: 1px solid var(--pane-border);
+}
+
+.atom-modal-input {
+  width: 100%;
+  height: 30px;
+  background: var(--input-bg);
+  border: 1px solid var(--accent-color);
+  border-radius: 3px;
+  color: var(--text-color-highlight);
+  padding: 0 10px;
+  font-size: 13px;
+  outline: none;
+  font-family: inherit;
+}
+
+.atom-select-list {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.atom-select-item {
+  padding: 7px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.atom-select-item:last-child {
+  border-bottom: none;
+}
+
+.atom-select-item:hover,
+.atom-select-item.selected {
+  background: var(--tree-selected-bg);
+  color: var(--text-color-highlight);
+}
+
+.atom-select-item.selected {
+  border-left: 2px solid var(--accent-color);
+  padding-left: 12px;
+}
+
+.atom-select-primary {
+  font-size: 12px;
+  color: var(--text-color-highlight);
+}
+
+.atom-select-secondary {
+  font-size: 11px;
+  color: var(--text-color-subtle);
+}
+
+/* ==========================================================================
+   ATOM CONTEXT MENU
+   ========================================================================== */
+
+.atom-context-menu {
+  position: fixed;
+  min-width: 185px;
+  background: var(--overlay-bg);
+  border: 1px solid var(--pane-border);
+  border-radius: 3px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  padding: 4px 0;
+  z-index: 400;
+}
+
+/* ==========================================================================
+   ATOM STATUS BAR
+   ========================================================================== */
+
+.atom-status-bar {
+  height: 24px;
+  min-height: 24px;
+  background: var(--status-bar-bg);
+  border-top: 1px solid var(--pane-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  font-size: 11px;
+  color: var(--text-color);
+  z-index: 40;
+}
+
+.atom-status-left,
+.atom-status-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.atom-status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: default;
+  white-space: nowrap;
+  color: var(--text-color);
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  border-radius: 2px;
+  font-size: 11px;
+  font-family: inherit;
+}
+
+.atom-status-item.clickable {
+  cursor: pointer;
+}
+
+.atom-status-item.clickable:hover {
+  background: var(--tree-selected-bg);
+  color: var(--text-color-highlight);
+}
+
+.atom-status-branch {
+  color: var(--text-color-highlight);
+}
+
+.atom-status-dirty {
+  color: var(--status-warning);
+}
