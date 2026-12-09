@@ -1,5 +1,5 @@
 import React from "react";
-import { Cpu, GitBranch, PanelBottom, PanelLeft, Play, Square } from "lucide-react";
+import { Cpu, GitBranch, PanelBottom, PanelLeft, Play } from "lucide-react";
 import { CursorState, EditorTab, GitRepoInfo } from "../types/atom";
 
 interface StatusBarProps {
@@ -66,10 +66,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         )}
 
         {notification && (
-          <span
-            className="atom-status-item"
-            style={{ color: "var(--status-info)", maxWidth: "340px", overflow: "hidden", textOverflow: "ellipsis" }}
-          >
+          <span className="atom-status-item atom-status-notification">
             {notification}
           </span>
         )}
@@ -83,7 +80,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           onClick={onOpenEnvironments}
         >
           {activePid !== null ? (
-            <Square size={10} color="#e06c75" fill="#e06c75" />
+            <span className="atom-status-running-dot" aria-hidden="true" />
           ) : (
             <Play size={10} color="#73c991" />
           )}

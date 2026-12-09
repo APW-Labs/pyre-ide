@@ -246,8 +246,24 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
                 <input
                   type="checkbox"
+                  className="atom-checkbox"
                   checked={settings.showLineNumbers}
                   onChange={(e) => onUpdateSettings({ showLineNumbers: e.target.checked })}
+                />
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Show Indent Guides</div>
+                  <div className="atom-control-sub">Render subtle vertical Atom indentation guide lines.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  className="atom-checkbox"
+                  checked={settings.showIndentGuide}
+                  onChange={(e) => onUpdateSettings({ showIndentGuide: e.target.checked })}
                 />
               </div>
             </div>
@@ -260,6 +276,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
                 <input
                   type="checkbox"
+                  className="atom-checkbox"
                   checked={settings.showInvisibles}
                   onChange={(e) => onUpdateSettings({ showInvisibles: e.target.checked })}
                 />
@@ -294,6 +311,92 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   <option value="atom-dark">Atom Dark (Original)</option>
                   <option value="one-light">One Light</option>
                 </select>
+              </div>
+
+              <div className="atom-theme-grid" role="radiogroup" aria-label="Atom Theme Presets">
+                {(
+                  [
+                    {
+                      id: "one-dark" as UiTheme,
+                      name: "One Dark",
+                      sub: "Classic Atom UI",
+                      bg: "#282c34",
+                      fg: "#abb2bf",
+                      kw: "#c678dd",
+                      fn: "#61afef",
+                      str: "#98c379",
+                      accent: "#528bff",
+                    },
+                    {
+                      id: "atom-dark" as UiTheme,
+                      name: "Atom Dark",
+                      sub: "Original Dark",
+                      bg: "#1d1f21",
+                      fg: "#c5c8c6",
+                      kw: "#b294bb",
+                      fn: "#81a2be",
+                      str: "#b5bd68",
+                      accent: "#528bff",
+                    },
+                    {
+                      id: "one-light" as UiTheme,
+                      name: "One Light",
+                      sub: "Crisp Daylight",
+                      bg: "#fafafa",
+                      fg: "#383a42",
+                      kw: "#a626a4",
+                      fn: "#4078f2",
+                      str: "#50a14f",
+                      accent: "#526fff",
+                    },
+                  ] as const
+                ).map((preset) => {
+                  const isActive = settings.uiTheme === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isActive}
+                      className={`atom-theme-card ${isActive ? "active" : ""}`}
+                      onClick={() => onUpdateSettings({ uiTheme: preset.id })}
+                    >
+                      <div
+                        className="atom-theme-preview"
+                        style={{ background: preset.bg, color: preset.fg }}
+                      >
+                        <div>
+                          <span style={{ color: preset.kw }}>import</span>{" "}
+                          <span>numpy</span>{" "}
+                          <span style={{ color: preset.kw }}>as</span>{" "}
+                          <span>np</span>
+                        </div>
+                        <div>
+                          <span>np.</span>
+                          <span style={{ color: preset.fn }}>abs</span>
+                          <span>(</span>
+                          <span style={{ color: preset.str }}>&quot;ok&quot;</span>
+                          <span>)</span>
+                        </div>
+                      </div>
+                      <div className="atom-theme-card-meta">
+                        <div>
+                          <div className="atom-control-title" style={{ fontSize: "12px" }}>
+                            {preset.name}
+                          </div>
+                          <div className="atom-control-sub" style={{ fontSize: "11px" }}>
+                            {preset.sub}
+                          </div>
+                        </div>
+                        <div className="atom-theme-swatches" aria-hidden="true">
+                          <span className="atom-theme-swatch" style={{ background: preset.accent }} />
+                          <span className="atom-theme-swatch" style={{ background: preset.kw }} />
+                          <span className="atom-theme-swatch" style={{ background: preset.str }} />
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>

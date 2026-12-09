@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  ChevronDown,
   ChevronRight,
   FilePlus,
   FolderOpen,
@@ -287,14 +286,8 @@ export const TreeView: React.FC<TreeViewProps> = ({
                 }}
                 title={entry.path}
               >
-                <span className="atom-tree-chevron">
-                  {entry.is_dir ? (
-                    isOpen ? (
-                      <ChevronDown size={12} />
-                    ) : (
-                      <ChevronRight size={12} />
-                    )
-                  ) : null}
+                <span className={`atom-tree-chevron ${entry.is_dir && isOpen ? "open" : ""}`}>
+                  {entry.is_dir ? <ChevronRight size={12} /> : null}
                 </span>
                 <FileIcon name={entry.name} isDir={entry.is_dir} isOpen={isOpen} />
                 {isRenaming ? (
@@ -388,12 +381,8 @@ export const TreeView: React.FC<TreeViewProps> = ({
               }}
               title={rootPath}
             >
-              <span className="atom-tree-chevron">
-                {expandedDirs[rootPath] ? (
-                  <ChevronDown size={12} />
-                ) : (
-                  <ChevronRight size={12} />
-                )}
+              <span className={`atom-tree-chevron ${expandedDirs[rootPath] ? "open" : ""}`}>
+                <ChevronRight size={12} />
               </span>
               <FileIcon name={baseName(rootPath)} isDir isOpen={!!expandedDirs[rootPath]} />
               <span className="atom-tree-name">{baseName(rootPath)}</span>
