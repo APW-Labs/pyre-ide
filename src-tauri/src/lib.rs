@@ -2,6 +2,8 @@ use std::{collections::HashMap, path::PathBuf, sync::{Arc, Mutex}, time::Duratio
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+mod workspace;
+
 use pyre_python_engine::{
     self, InterpreterMetadata, ProcessOutput, ProcessSupervisor,
     venv::{VenvManager, VenvMetadata},
@@ -152,7 +154,18 @@ pub fn run() {
             test_pyre_engine,
             create_venv_command,
             run_python_script_command,
-            stop_python_script_command
+            stop_python_script_command,
+            workspace::get_initial_workspace,
+            workspace::list_directory,
+            workspace::list_project_files,
+            workspace::read_file_content,
+            workspace::write_file_content,
+            workspace::create_file_or_dir,
+            workspace::rename_path,
+            workspace::delete_path,
+            workspace::search_in_project,
+            workspace::get_git_status,
+            workspace::pick_folder_dialog
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
