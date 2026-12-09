@@ -18,6 +18,7 @@
   --tab-bar-bg: #21252b;
   --tab-bg: #21252b;
   --tab-bg-active: #282c34;
+  --tab-hover-bg: rgba(255, 255, 255, 0.03);
   --tab-border: #181a1f;
   --tree-bg: #21252b;
   --tree-selected-bg: #2c313a;
@@ -36,6 +37,7 @@
 
   --accent-color: #528bff;
   --accent-text: #ffffff;
+  --accent-glow: rgba(82, 139, 255, 0.22);
   --status-info: #6494ed;
   --status-success: #73c991;
   --status-warning: #e2c08d;
@@ -45,6 +47,35 @@
   --scrollbar-track: #21252b;
   --scrollbar-thumb: #3b4048;
   --scrollbar-thumb-hover: #4b5263;
+
+  --surface-sheen: rgba(255, 255, 255, 0.04);
+  --menu-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+  --modal-shadow: 0 18px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+
+  /* Atom autocomplete-plus badge palette */
+  --ac-divider: rgba(0, 0, 0, 0.24);
+  --ac-module-bg: rgba(198, 120, 221, 0.20);
+  --ac-module-fg: #c678dd;
+  --ac-variable-bg: rgba(224, 108, 117, 0.22);
+  --ac-variable-fg: #e06c75;
+  --ac-class-bg: rgba(229, 192, 123, 0.20);
+  --ac-class-fg: #e5c07b;
+  --ac-type-bg: rgba(229, 192, 123, 0.18);
+  --ac-type-fg: #e5c07b;
+  --ac-function-bg: rgba(152, 195, 121, 0.20);
+  --ac-function-fg: #98c379;
+  --ac-property-bg: rgba(97, 175, 239, 0.20);
+  --ac-property-fg: #61afef;
+  --ac-constant-bg: rgba(209, 154, 102, 0.20);
+  --ac-constant-fg: #d19a66;
+  --ac-keyword-bg: rgba(198, 120, 221, 0.20);
+  --ac-keyword-fg: #c678dd;
+  --ac-snippet-bg: rgba(86, 182, 194, 0.20);
+  --ac-snippet-fg: #56b6c2;
+  --ac-text-bg: rgba(157, 165, 180, 0.12);
+  --ac-text-fg: #9da5b4;
+  --ac-scrollbar-thumb: rgba(157, 165, 180, 0.34);
+  --ac-scrollbar-thumb-hover: rgba(157, 165, 180, 0.52);
 }
 
 [data-atom-theme="atom-dark"] {
@@ -58,6 +89,7 @@
   --tab-bar-bg: #161719;
   --tab-bg: #161719;
   --tab-bg-active: #1d1f21;
+  --tab-hover-bg: rgba(255, 255, 255, 0.03);
   --tab-border: #0b0c0d;
   --tree-bg: #161719;
   --tree-selected-bg: #272a2e;
@@ -70,10 +102,50 @@
   --overlay-bg: #161719;
 
   --text-color: #aaaaaa;
-  --text-color-subtle: #555555;
+  --text-color-subtle: #666a70;
   --text-color-highlight: #ffffff;
   --text-color-selected: #ffffff;
+
   --accent-color: #528bff;
+  --accent-text: #ffffff;
+  --accent-glow: rgba(82, 139, 255, 0.25);
+  --status-info: #81a2be;
+  --status-success: #b5bd68;
+  --status-warning: #f0c674;
+  --status-error: #cc6666;
+  --status-ignored: #555555;
+
+  --scrollbar-track: #161719;
+  --scrollbar-thumb: #2f3237;
+  --scrollbar-thumb-hover: #40444b;
+
+  --surface-sheen: rgba(255, 255, 255, 0.04);
+  --menu-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+  --modal-shadow: 0 20px 52px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+
+  --ac-divider: rgba(0, 0, 0, 0.35);
+  --ac-module-bg: rgba(178, 148, 187, 0.20);
+  --ac-module-fg: #b294bb;
+  --ac-variable-bg: rgba(204, 102, 102, 0.22);
+  --ac-variable-fg: #cc6666;
+  --ac-class-bg: rgba(240, 198, 116, 0.20);
+  --ac-class-fg: #f0c674;
+  --ac-type-bg: rgba(240, 198, 116, 0.18);
+  --ac-type-fg: #f0c674;
+  --ac-function-bg: rgba(181, 189, 104, 0.20);
+  --ac-function-fg: #b5bd68;
+  --ac-property-bg: rgba(129, 162, 190, 0.20);
+  --ac-property-fg: #81a2be;
+  --ac-constant-bg: rgba(222, 147, 95, 0.20);
+  --ac-constant-fg: #de935f;
+  --ac-keyword-bg: rgba(178, 148, 187, 0.20);
+  --ac-keyword-fg: #b294bb;
+  --ac-snippet-bg: rgba(138, 190, 183, 0.20);
+  --ac-snippet-fg: #8abeb7;
+  --ac-text-bg: rgba(170, 170, 170, 0.12);
+  --ac-text-fg: #aaaaaa;
+  --ac-scrollbar-thumb: rgba(170, 170, 170, 0.28);
+  --ac-scrollbar-thumb-hover: rgba(170, 170, 170, 0.48);
 }
 
 [data-atom-theme="one-light"] {
@@ -87,6 +159,7 @@
   --tab-bar-bg: #eaeaeb;
   --tab-bg: #eaeaeb;
   --tab-bg-active: #fafafa;
+  --tab-hover-bg: rgba(0, 0, 0, 0.03);
   --tab-border: #dbdbdc;
   --tree-bg: #eaeaeb;
   --tree-selected-bg: #dbdbdc;
@@ -96,7 +169,7 @@
   --button-bg: #dededf;
   --button-bg-hover: #d2d2d4;
   --button-border: #c5c5c7;
-  --overlay-bg: #f0f0f1;
+  --overlay-bg: #f4f4f5;
 
   --text-color: #383a42;
   --text-color-subtle: #8b8c91;
@@ -104,6 +177,8 @@
   --text-color-selected: #121417;
 
   --accent-color: #526fff;
+  --accent-text: #ffffff;
+  --accent-glow: rgba(82, 111, 255, 0.18);
   --status-info: #4078f2;
   --status-success: #2ea44f;
   --status-warning: #b08800;
@@ -113,6 +188,125 @@
   --scrollbar-track: #eaeaeb;
   --scrollbar-thumb: #c4c4c6;
   --scrollbar-thumb-hover: #a8a8ac;
+
+  --surface-sheen: rgba(255, 255, 255, 0.6);
+  --menu-shadow: 0 10px 26px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --modal-shadow: 0 18px 44px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.05);
+
+  --ac-divider: rgba(0, 0, 0, 0.08);
+  --ac-module-bg: rgba(166, 38, 164, 0.12);
+  --ac-module-fg: #a626a4;
+  --ac-variable-bg: rgba(228, 86, 73, 0.14);
+  --ac-variable-fg: #e45649;
+  --ac-class-bg: rgba(193, 132, 1, 0.14);
+  --ac-class-fg: #c18401;
+  --ac-type-bg: rgba(193, 132, 1, 0.14);
+  --ac-type-fg: #c18401;
+  --ac-function-bg: rgba(80, 161, 79, 0.14);
+  --ac-function-fg: #50a14f;
+  --ac-property-bg: rgba(64, 120, 242, 0.14);
+  --ac-property-fg: #4078f2;
+  --ac-constant-bg: rgba(152, 104, 1, 0.14);
+  --ac-constant-fg: #986801;
+  --ac-keyword-bg: rgba(166, 38, 164, 0.12);
+  --ac-keyword-fg: #a626a4;
+  --ac-snippet-bg: rgba(1, 132, 188, 0.14);
+  --ac-snippet-fg: #0184bc;
+  --ac-text-bg: rgba(56, 58, 66, 0.08);
+  --ac-text-fg: #696c77;
+  --ac-scrollbar-thumb: rgba(56, 58, 66, 0.25);
+  --ac-scrollbar-thumb-hover: rgba(56, 58, 66, 0.45);
+}
+
+/* ==========================================================================
+   ANIMATIONS & KEYFRAMES
+   ========================================================================== */
+
+@keyframes atomTooltipEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes atomMenuPop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes atomFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes atomModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes atomSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes atomSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes atomAccentBarIn {
+  from {
+    transform: scaleY(0.35);
+    opacity: 0;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes atomPulseDot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
 }
 
 * {
@@ -163,19 +357,41 @@ body,
   width: 100vw;
   height: 100vh;
   background: var(--base-bg);
+  color: var(--text-color);
+  border: 1px solid var(--pane-border);
+  transition: background-color 180ms ease, color 150ms ease, border-color 180ms ease;
 }
 
 .atom-menu-bar {
-  height: 26px;
-  min-height: 26px;
+  height: 30px;
+  min-height: 30px;
   background-color: var(--menu-bar-bg);
   border-bottom: 1px solid var(--pane-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 8px;
+  padding: 0 0 0 8px;
   font-size: 12px;
   z-index: 50;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.atom-menu-left {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.atom-titlebar-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 2px;
+  color: var(--text-color);
+  opacity: 0.9;
 }
 
 .atom-menu-items {
@@ -192,11 +408,12 @@ body,
   background: transparent;
   border: none;
   color: var(--text-color);
-  padding: 3px 8px;
+  padding: 4px 8px;
   border-radius: 3px;
   font-size: 12px;
   cursor: default;
   font-family: inherit;
+  transition: background-color 110ms ease, color 110ms ease;
 }
 
 .atom-menu-trigger:hover,
@@ -207,15 +424,17 @@ body,
 
 .atom-menu-dropdown {
   position: absolute;
-  top: 24px;
+  top: 28px;
   left: 0;
   min-width: 235px;
   background: var(--overlay-bg);
   border: 1px solid var(--pane-border);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  border-radius: 3px;
+  box-shadow: var(--menu-shadow);
+  border-radius: 4px;
   padding: 4px 0;
   z-index: 200;
+  transform-origin: top left;
+  animation: atomMenuPop 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .atom-menu-option {
@@ -231,6 +450,7 @@ body,
   text-align: left;
   cursor: pointer;
   font-family: inherit;
+  transition: background-color 80ms ease, color 80ms ease;
 }
 
 .atom-menu-option:hover:not(:disabled) {
@@ -259,18 +479,73 @@ body,
   margin: 4px 0;
 }
 
+.atom-titlebar-drag {
+  flex: 1;
+  height: 100%;
+  min-width: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  overflow: hidden;
+}
+
 .atom-menu-right-tools {
   display: flex;
   align-items: center;
+  height: 100%;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .atom-title-pill {
   font-size: 11px;
   color: var(--text-color-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0.01em;
+}
+
+.atom-window-controls {
   display: flex;
+  align-items: stretch;
+  height: 100%;
+  margin-left: 2px;
+  border-left: 1px solid var(--pane-border);
+}
+
+.atom-win-btn {
+  width: 40px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-color);
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  cursor: default;
+  padding: 0;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.atom-win-btn:hover {
+  background: var(--tree-selected-bg);
+  color: var(--text-color-highlight);
+}
+
+.atom-win-btn:active {
+  background: var(--button-bg-hover);
+}
+
+.atom-win-btn.close:hover {
+  background: #e05252;
+  color: #ffffff;
+}
+
+.atom-win-btn.close:active {
+  background: #c83e3e;
+  color: #ffffff;
 }
 
 .atom-run-quick-btn {
@@ -278,7 +553,7 @@ body,
   align-items: center;
   gap: 5px;
   height: 20px;
-  padding: 0 8px;
+  padding: 0 9px;
   border-radius: 3px;
   border: 1px solid var(--button-border);
   background: var(--button-bg);
@@ -286,14 +561,20 @@ body,
   font-size: 11px;
   cursor: pointer;
   font-family: inherit;
+  transition: background-color 120ms ease, border-color 120ms ease, transform 80ms ease;
 }
 
 .atom-run-quick-btn:hover {
   background: var(--button-bg-hover);
+  border-color: var(--accent-color);
+}
+
+.atom-run-quick-btn:active {
+  transform: scale(0.97);
 }
 
 .atom-run-quick-btn.running {
-  background: rgba(224, 108, 117, 0.2);
+  background: rgba(224, 108, 117, 0.18);
   border-color: #e06c75;
   color: #e06c75;
 }
@@ -335,6 +616,7 @@ body,
   flex-direction: column;
   position: relative;
   flex-shrink: 0;
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 
 .atom-dock.left {
@@ -343,6 +625,7 @@ body,
 
 .atom-dock.bottom {
   border-top: 1px solid var(--pane-border);
+  animation: atomSlideUp 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .atom-dock-toggle-pill {
@@ -355,14 +638,15 @@ body,
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  opacity: 0.7;
-  transition: opacity 0.15s, color 0.15s, background-color 0.15s;
+  opacity: 0.65;
+  transition: opacity 150ms ease, color 150ms ease, background-color 150ms ease, border-color 150ms ease, width 150ms ease, height 150ms ease;
 }
 
 .atom-dock-toggle-pill:hover {
   opacity: 1;
   color: var(--text-color-highlight);
   background: var(--button-bg);
+  border-color: var(--accent-color);
 }
 
 .atom-dock-toggle-pill.left {
@@ -375,6 +659,10 @@ body,
   border-radius: 0 4px 4px 0;
 }
 
+.atom-dock-toggle-pill.left:hover {
+  width: 17px;
+}
+
 .atom-dock-toggle-pill.bottom {
   bottom: 0;
   left: 50%;
@@ -385,6 +673,10 @@ body,
   border-radius: 4px 4px 0 0;
 }
 
+.atom-dock-toggle-pill.bottom:hover {
+  height: 17px;
+}
+
 .atom-resizer-v {
   width: 4px;
   cursor: col-resize;
@@ -392,6 +684,7 @@ body,
   flex-shrink: 0;
   margin-left: -2px;
   z-index: 20;
+  transition: background-color 150ms ease;
 }
 
 .atom-resizer-v:hover,
@@ -406,6 +699,7 @@ body,
   flex-shrink: 0;
   margin-top: -2px;
   z-index: 20;
+  transition: background-color 150ms ease;
 }
 
 .atom-resizer-h:hover,
@@ -459,11 +753,16 @@ body,
   justify-content: center;
   cursor: pointer;
   padding: 0;
+  transition: background-color 110ms ease, color 110ms ease, transform 80ms ease;
 }
 
 .atom-icon-btn:hover {
   background: var(--tree-selected-bg);
   color: var(--text-color-highlight);
+}
+
+.atom-icon-btn:active {
+  transform: scale(0.93);
 }
 
 .atom-tree-scroll {
@@ -481,10 +780,12 @@ body,
   white-space: nowrap;
   position: relative;
   color: var(--text-color);
+  transition: background-color 90ms ease, color 90ms ease;
 }
 
 .atom-tree-row:hover {
   background: var(--tree-hover-bg);
+  color: var(--text-color-highlight);
 }
 
 .atom-tree-row.selected {
@@ -500,6 +801,7 @@ body,
   bottom: 0;
   width: 2px;
   background: var(--accent-color);
+  animation: atomAccentBarIn 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .atom-tree-row.root-row {
@@ -530,6 +832,11 @@ body,
   color: var(--text-color-subtle);
   flex-shrink: 0;
   margin-right: 3px;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), color 100ms ease;
+}
+
+.atom-tree-chevron.open {
+  transform: rotate(90deg);
 }
 
 .atom-tree-name {
@@ -622,11 +929,12 @@ body,
   border-right: 1px solid var(--tab-border);
   cursor: pointer;
   font-size: 12px;
-  transition: color 0.1s;
+  transition: color 120ms ease, background-color 140ms ease;
 }
 
 .atom-tab:hover {
   color: var(--text-color-highlight);
+  background: var(--tab-hover-bg);
 }
 
 .atom-tab.active {
@@ -634,6 +942,7 @@ body,
   color: var(--text-color-highlight);
   height: 36px;
   z-index: 2;
+  box-shadow: inset 0 1px 0 var(--surface-sheen);
 }
 
 /* Signature Atom One Dark 2px left blue bar on active tab */
@@ -646,6 +955,7 @@ body,
   width: 2px;
   background: var(--accent-color);
   pointer-events: none;
+  animation: atomAccentBarIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Active tab merges down over bottom border into editor */
@@ -829,10 +1139,10 @@ body,
 .atom-welcome-card {
   background: var(--tool-panel-bg);
   border: 1px solid var(--pane-border);
-  border-radius: 4px;
+  border-radius: 5px;
   padding: 16px 18px;
   cursor: pointer;
-  transition: border-color 0.15s, background-color 0.15s;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -841,6 +1151,12 @@ body,
 .atom-welcome-card:hover {
   border-color: var(--accent-color);
   background: var(--tree-selected-bg);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+}
+
+.atom-welcome-card:active {
+  transform: translateY(0);
 }
 
 .atom-welcome-card-title {
@@ -877,6 +1193,7 @@ body,
   display: flex;
   flex-direction: column;
   gap: 6px;
+  animation: atomSlideDown 130ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .atom-find-row {
@@ -934,11 +1251,16 @@ body,
   align-items: center;
   justify-content: center;
   gap: 5px;
+  transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease, transform 80ms ease;
 }
 
 .atom-btn:hover {
   background: var(--button-bg-hover);
   color: var(--text-color-highlight);
+}
+
+.atom-btn:active {
+  transform: scale(0.98);
 }
 
 .atom-btn.selected {
@@ -1008,6 +1330,7 @@ body,
   font-size: 13px;
   font-family: inherit;
   position: relative;
+  transition: background-color 110ms ease, color 110ms ease;
 }
 
 .atom-settings-nav-item:hover {
@@ -1028,6 +1351,7 @@ body,
   bottom: 0;
   width: 2px;
   background: var(--accent-color);
+  animation: atomAccentBarIn 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .atom-settings-content {
@@ -1037,7 +1361,79 @@ body,
 }
 
 .atom-settings-section {
-  max-width: 700px;
+  max-width: 720px;
+  animation: atomFadeIn 160ms ease-out;
+}
+
+.atom-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.atom-theme-card {
+  border: 1px solid var(--pane-border);
+  border-radius: 5px;
+  background: var(--tool-panel-bg);
+  padding: 10px;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  color: var(--text-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 150ms ease, transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms ease;
+}
+
+.atom-theme-card:hover {
+  border-color: var(--text-color-subtle);
+  transform: translateY(-1px);
+}
+
+.atom-theme-card.active {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 1px var(--accent-color), 0 6px 18px var(--accent-glow);
+}
+
+.atom-theme-preview {
+  height: 54px;
+  border-radius: 3px;
+  padding: 8px 10px;
+  font-family: var(--atom-mono-font);
+  font-size: 11px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+}
+
+.atom-theme-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.atom-theme-swatches {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.atom-theme-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.atom-checkbox {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent-color);
+  cursor: pointer;
 }
 
 .atom-settings-h1 {
@@ -1198,12 +1594,14 @@ body,
 .atom-overlay-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.28);
+  background: rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(2px);
   z-index: 300;
   display: flex;
   justify-content: center;
   align-items: flex-start;
   padding-top: 48px;
+  animation: atomFadeIn 110ms ease-out;
 }
 
 .atom-modal {
@@ -1211,11 +1609,12 @@ body,
   max-width: calc(100vw - 32px);
   background: var(--overlay-bg);
   border: 1px solid var(--pane-border);
-  border-radius: 4px;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+  border-radius: 5px;
+  box-shadow: var(--modal-shadow);
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  animation: atomModalIn 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .atom-modal-header {
@@ -1250,6 +1649,7 @@ body,
   gap: 12px;
   cursor: pointer;
   border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  transition: background-color 85ms ease, color 85ms ease;
 }
 
 .atom-select-item:last-child {
@@ -1286,10 +1686,12 @@ body,
   min-width: 185px;
   background: var(--overlay-bg);
   border: 1px solid var(--pane-border);
-  border-radius: 3px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  border-radius: 4px;
+  box-shadow: var(--menu-shadow);
   padding: 4px 0;
   z-index: 400;
+  transform-origin: top left;
+  animation: atomMenuPop 110ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* ==========================================================================
@@ -1308,6 +1710,7 @@ body,
   font-size: 11px;
   color: var(--text-color);
   z-index: 40;
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 
 .atom-status-left,
@@ -1327,10 +1730,11 @@ body,
   color: var(--text-color);
   background: transparent;
   border: none;
-  padding: 2px 4px;
-  border-radius: 2px;
+  padding: 2px 5px;
+  border-radius: 3px;
   font-size: 11px;
   font-family: inherit;
+  transition: background-color 110ms ease, color 110ms ease;
 }
 
 .atom-status-item.clickable {
@@ -1348,4 +1752,172 @@ body,
 
 .atom-status-dirty {
   color: var(--status-warning);
+}
+
+.atom-status-running-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e06c75;
+  animation: atomPulseDot 1.4s ease-in-out infinite;
+}
+
+.atom-status-notification {
+  color: var(--status-info);
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: atomFadeIn 150ms ease-out;
+}
+
+/* ==========================================================================
+   ATOM AUTOCOMPLETE+ POPUP & CODEMIRROR EDITOR POPUPS
+   ========================================================================== */
+
+.cm-tooltip.cm-atom-autocomplete {
+  animation: atomTooltipEnter 110ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: top left;
+}
+
+.cm-tooltip.cm-atom-autocomplete > ul::-webkit-scrollbar {
+  width: 6px;
+}
+
+.cm-tooltip.cm-atom-autocomplete > ul::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cm-tooltip.cm-atom-autocomplete > ul::-webkit-scrollbar-thumb {
+  background: var(--ac-scrollbar-thumb);
+  border-radius: 4px;
+}
+
+.cm-tooltip.cm-atom-autocomplete > ul::-webkit-scrollbar-thumb:hover {
+  background: var(--ac-scrollbar-thumb-hover);
+}
+
+.cm-atom-completion-icon {
+  width: 28px;
+  min-width: 28px;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 10px;
+  box-shadow: inset -1px 0 0 var(--ac-divider);
+  transition: filter 85ms ease, background-color 85ms ease;
+}
+
+.cm-atom-icon-letter {
+  font-family: var(--atom-font-family);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.cm-atom-icon-module {
+  background: var(--ac-module-bg);
+  color: var(--ac-module-fg);
+}
+
+.cm-atom-icon-variable {
+  background: var(--ac-variable-bg);
+  color: var(--ac-variable-fg);
+}
+
+.cm-atom-icon-class {
+  background: var(--ac-class-bg);
+  color: var(--ac-class-fg);
+}
+
+.cm-atom-icon-type {
+  background: var(--ac-type-bg);
+  color: var(--ac-type-fg);
+}
+
+.cm-atom-icon-function,
+.cm-atom-icon-method {
+  background: var(--ac-function-bg);
+  color: var(--ac-function-fg);
+}
+
+.cm-atom-icon-property {
+  background: var(--ac-property-bg);
+  color: var(--ac-property-fg);
+}
+
+.cm-atom-icon-constant {
+  background: var(--ac-constant-bg);
+  color: var(--ac-constant-fg);
+}
+
+.cm-atom-icon-keyword {
+  background: var(--ac-keyword-bg);
+  color: var(--ac-keyword-fg);
+}
+
+.cm-atom-icon-snippet {
+  background: var(--ac-snippet-bg);
+  color: var(--ac-snippet-fg);
+}
+
+.cm-atom-icon-text {
+  background: var(--ac-text-bg);
+  color: var(--ac-text-fg);
+}
+
+.cm-tooltip-autocomplete > ul > li[aria-selected] .cm-atom-completion-icon {
+  filter: brightness(1.18) saturate(1.08);
+}
+
+.cm-tooltip-autocomplete .cm-completionLabel {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cm-tooltip-autocomplete .cm-completionMatchedText {
+  text-decoration: none;
+  font-weight: 700;
+  color: var(--text-color-highlight);
+}
+
+.cm-tooltip-autocomplete .cm-completionDetail {
+  margin-left: auto;
+  padding-left: 18px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-color-subtle);
+  opacity: 0.85;
+}
+
+.cm-tooltip.cm-completionInfo {
+  animation: atomTooltipEnter 120ms cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: var(--atom-font-family);
+}
+
+.cm-atom-fold-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease, color 120ms ease;
+}
+
+.cm-atom-fold-marker:hover {
+  opacity: 1;
+  color: var(--text-color-highlight);
+}
+
+.cm-atom-fold-marker.open {
+  transform: rotate(90deg);
+}
+
+.cm-atom-indent-guide {
+  box-shadow: inset 1px 0 0 var(--atom-indent-guide);
 }

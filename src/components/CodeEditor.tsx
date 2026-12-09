@@ -27,7 +27,9 @@ import {
   replaceNext,
   setSearchQuery,
 } from "@codemirror/search";
-import { autocompletion, closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import { createAtomAutocompletion, completionKeymap } from "../editor/atomAutocomplete";
+import { createIndentGuidesExtension } from "../editor/indentGuides";
 import { createAtomEditorTheme, getLanguageExtension } from "../editor/atomTheme";
 import { CursorState, EditorSettings, EditorTab } from "../types/atom";
 
@@ -103,6 +105,9 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     if (s.showInvisibles) {
       exts.push(highlightSpecialChars());
     }
+    if (s.showIndentGuide) {
+      exts.push(createIndentGuidesExtension(s.tabLength));
+    }
     return exts;
   };
 
@@ -124,17 +129,26 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       extensions: [
         saveKeymap,
         history(),
-        foldGutter(),
+        foldGutter({
+          markerDOM: (open) => {
+            const el = document.createElement("span");
+            el.className = `cm-atom-fold-marker ${open ? "open" : "closed"}`;
+            el.setAttribute("aria-hidden", "true");
+            el.innerHTML = `<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M4.2 2.8L7.8 6L4.2 9.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+            return el;
+          },
+        }),
         drawSelection(),
         rectangularSelection(),
         indentOnInput(),
         bracketMatching(),
         closeBrackets(),
-        autocompletion(),
+        createAtomAutocompletion(),
         highlightActiveLine(),
         highlightSelectionMatches(),
         keymap.of([
           ...closeBracketsKeymap,
+          ...completionKeymap,
           ...defaultKeymap,
           ...historyKeymap,
           ...foldKeymap,
@@ -249,6 +263,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     settings.tabLength,
     settings.softWrap,
     settings.showLineNumbers,
+    settings.showIndentGuide,
     settings.showInvisibles,
   ]);
 
