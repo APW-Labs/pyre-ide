@@ -1,0 +1,27 @@
+{
+  "project": {
+    "name": "Pyre IDE",
+    "organization": "APW Labs",
+    "tagline": "A fast, hackable desktop code editor — built by APW Labs"
+  },
+  "contributors": [
+    {
+      "id": "shabdvasudeva",
+      "name": "ShabdVasudeva",
+      "role": "Programmer & Executive of APW Labs",
+      "github": "https://github.com/ShabdVasudeva",
+      "handle": "ShabdVasudeva",
+      "contribution": "Core architecture, application code and project lead.",
+      "tags": ["Core", "Lead"]
+    },
+    {
+      "id": "m4trxx",
+      "name": "m4trxx",
+      "role": "Logo & Icons Designer",
+      "github": "https://github.com/m4trxx",
+      "handle": "m4trxx",
+      "contribution": "Pyre IDE logo and app icon design.",
+      "tags": ["Design", "Branding"]
+    }
+  ]
+}
