@@ -144,6 +144,7 @@ export type UiDensity = "compact" | "default" | "spacious";
 
 export interface EditorSettings {
   uiTheme: UiTheme;
+  accentColor: string;
   uiDensity: UiDensity;
   tabSizing: TabSizingMode;
   tabCloseButton: TabClosePosition;
