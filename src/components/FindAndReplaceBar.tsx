@@ -76,7 +76,7 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
           <div className="atom-btn-group">
             <button
               type="button"
-              className={`atom-btn ${useRegex ? "selected" : ""}`}
+              className={`atom-btn sm ${useRegex ? "selected" : ""}`}
               title="Use Regex"
               onClick={onToggleRegex}
             >
@@ -84,7 +84,7 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
             </button>
             <button
               type="button"
-              className={`atom-btn ${caseSensitive ? "selected" : ""}`}
+              className={`atom-btn sm ${caseSensitive ? "selected" : ""}`}
               title="Match Case"
               onClick={onToggleCaseSensitive}
             >
@@ -92,7 +92,7 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
             </button>
             <button
               type="button"
-              className={`atom-btn ${wholeWord ? "selected" : ""}`}
+              className={`atom-btn sm ${wholeWord ? "selected" : ""}`}
               title="Whole Word"
               onClick={onToggleWholeWord}
             >
@@ -141,7 +141,7 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
         <div className="atom-btn-group">
           <button
             type="button"
-            className="atom-btn"
+            className="atom-btn sm"
             title="Find Previous (Shift+Enter)"
             onClick={onFindPrev}
           >
@@ -149,7 +149,7 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
           </button>
           <button
             type="button"
-            className="atom-btn"
+            className="atom-btn sm"
             title="Find Next (Enter)"
             onClick={onFindNext}
           >
@@ -178,10 +178,10 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
           </div>
 
           <div className="atom-btn-group">
-            <button type="button" className="atom-btn" onClick={onReplaceNext}>
+            <button type="button" className="atom-btn sm" onClick={onReplaceNext}>
               Replace
             </button>
-            <button type="button" className="atom-btn" onClick={onReplaceAll}>
+            <button type="button" className="atom-btn sm" onClick={onReplaceAll}>
               Replace All
             </button>
           </div>
