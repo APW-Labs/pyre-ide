@@ -3,8 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { BottomDockTab, InterpreterMetadata, ProjectSearchMatch } from "../types/atom";
 import { Octicon } from "./Octicon";
 
-interface LogItem {
-  kind: "stdout" | "stderr" | "info" | "exit";
+export interface ConsoleLogItem {
+  kind: "stdout" | "stderr" | "stdin" | "info" | "exit";
   text: string;
 }
 
@@ -13,7 +13,7 @@ interface BottomDockProps {
   height: number;
   activeTab: BottomDockTab;
   rootPath: string;
-  logs: LogItem[];
+  logs: ConsoleLogItem[];
   activePid: number | null;
   pythonPath: string;
   scriptPath: string;
@@ -25,6 +25,7 @@ interface BottomDockProps {
   onChangeScriptPath: (v: string) => void;
   onRunScript: () => void;
   onStopScript: () => void;
+  onSendInput: (input: string) => void;
   onClearLogs: () => void;
   onRescanInterpreters: () => void;
   onOpenSearchMatch: (filePath: string, lineNumber: number) => void;
@@ -48,12 +49,15 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onChangeScriptPath,
   onRunScript,
   onStopScript,
+  onSendInput,
   onClearLogs,
   onRescanInterpreters,
   onOpenSearchMatch,
   onNotify,
 }) => {
   const logsEndRef = useRef<HTMLDivElement | null>(null);
+  const stdinInputRef = useRef<HTMLInputElement | null>(null);
+  const [stdinValue, setStdinValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -69,6 +73,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   }, [logs, open, activeTab]);
 
   if (!open) return null;
+
+  const submitStdin = () => {
+    if (activePid === null) return;
+    onSendInput(stdinValue);
+    setStdinValue("");
+    stdinInputRef.current?.focus();
+  };
 
   const runProjectSearch = async () => {
     if (!rootPath || !searchQuery.trim()) {
@@ -157,8 +168,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   Python:
                 </span>
                 <input
-                  className="atom-input"
-                  style={{ height: "23px", flex: 1, minWidth: "130px" }}
+                  className="atom-input sm"
+                  style={{ flex: 1, minWidth: "130px" }}
                   value={pythonPath}
                   onChange={(e) => onChangePythonPath(e.target.value)}
                 />
@@ -168,8 +179,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   Script:
                 </span>
                 <input
-                  className="atom-input"
-                  style={{ height: "23px", flex: 1, minWidth: "160px" }}
+                  className="atom-input sm"
+                  style={{ flex: 1, minWidth: "160px" }}
                   value={scriptPath}
                   onChange={(e) => onChangeScriptPath(e.target.value)}
                 />
@@ -177,8 +188,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               {activePid !== null ? (
                 <button
                   type="button"
-                  className="atom-btn single"
-                  style={{ height: "23px", color: "#e06c75", borderColor: "#e06c75" }}
+                  className="atom-btn sm danger"
                   onClick={onStopScript}
                 >
                   <Octicon name="stop" size={11} />
@@ -187,8 +197,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               ) : (
                 <button
                   type="button"
-                  className="atom-btn primary"
-                  style={{ height: "23px" }}
+                  className="atom-btn sm primary"
                   onClick={onRunScript}
                 >
                   <Octicon name="playback-play" size={11} />
@@ -208,7 +217,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="atom-console-output">
               {logs.length === 0 ? (
                 <div style={{ color: "var(--text-color-subtle)" }}>
-                  Ready. Open a Python file or set a script path and press Run (F5).
+                  Ready. Open a Python file or set a script path and press Run (F5). Interactive{" "}
+                  <code>input()</code> prompts can be answered below.
                 </div>
               ) : (
                 logs.map((entry, idx) => (
@@ -219,6 +229,40 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               )}
               <div ref={logsEndRef} />
             </div>
+
+            <div className={`atom-console-input-bar ${activePid !== null ? "active" : ""}`}>
+              <span className="atom-console-prompt-badge" aria-hidden="true">
+                <Octicon name="chevron-right" size={12} />
+                <span>stdin</span>
+              </span>
+              <input
+                ref={stdinInputRef}
+                type="text"
+                className="atom-console-stdin-input"
+                disabled={activePid === null}
+                placeholder={
+                  activePid !== null
+                    ? `Send input to PID ${activePid} (press Enter)...`
+                    : "Run a Python script (F5) to send stdin input..."
+                }
+                value={stdinValue}
+                onChange={(e) => setStdinValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    submitStdin();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="atom-btn sm primary"
+                disabled={activePid === null}
+                onClick={submitStdin}
+              >
+                Send
+              </button>
+            </div>
           </>
         )}
 
@@ -226,8 +270,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           <>
             <div className="atom-console-toolbar">
               <input
-                className="atom-input"
-                style={{ height: "24px", flex: 1 }}
+                className="atom-input sm"
+                style={{ flex: 1 }}
                 placeholder="Search in project files (Enter to search)..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -240,16 +284,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               />
               <button
                 type="button"
-                className={`atom-btn single ${searchCaseSensitive ? "selected" : ""}`}
-                style={{ height: "24px" }}
+                className={`atom-btn sm single ${searchCaseSensitive ? "selected" : ""}`}
                 onClick={() => setSearchCaseSensitive((v) => !v)}
               >
                 Aa
               </button>
               <button
                 type="button"
-                className="atom-btn primary"
-                style={{ height: "24px" }}
+                className="atom-btn sm primary"
                 onClick={runProjectSearch}
                 disabled={searching}
               >
@@ -272,7 +314,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                     onClick={() => onOpenSearchMatch(m.file_path, m.line_number)}
                   >
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <span style={{ color: "var(--accent-color)", marginRight: "8px" }}>
+                      <span style={{ color: "var(--accent-only-text-color)", marginRight: "8px" }}>
                         {m.relative_path}:{m.line_number}
                       </span>
                       <span style={{ color: "var(--text-color)" }}>{m.line_text}</span>
@@ -289,8 +331,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="atom-console-toolbar">
               <button
                 type="button"
-                className="atom-btn single"
-                style={{ height: "24px" }}
+                className="atom-btn sm single"
                 onClick={onRescanInterpreters}
                 disabled={loadingInterpreters}
               >
@@ -299,16 +340,15 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </button>
               <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "6px" }}>
                 <input
-                  className="atom-input"
-                  style={{ height: "24px", width: "130px" }}
+                  className="atom-input sm"
+                  style={{ width: "130px" }}
                   placeholder="Venv name (.venv)"
                   value={venvName}
                   onChange={(e) => setVenvName(e.target.value)}
                 />
                 <button
                   type="button"
-                  className="atom-btn primary"
-                  style={{ height: "24px" }}
+                  className="atom-btn sm primary"
                   onClick={handleCreateVenv}
                   disabled={creatingVenv || !rootPath}
                 >
