@@ -199,6 +199,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             {
               scrollPastEnd: settings.scrollPastEnd,
               fontLigatures: settings.fontLigatures,
+              accentColor: settings.accentColor,
             }
           )
         ),
@@ -299,6 +300,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             {
               scrollPastEnd: settings.scrollPastEnd,
               fontLigatures: settings.fontLigatures,
+              accentColor: settings.accentColor,
             }
           )
         ),
@@ -307,6 +309,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     });
   }, [
     settings.uiTheme,
+    settings.accentColor,
     settings.fontSize,
     settings.fontFamily,
     settings.fontLigatures,
