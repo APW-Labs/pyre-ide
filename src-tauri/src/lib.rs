@@ -2,6 +2,7 @@ use std::{collections::HashMap, path::PathBuf, sync::{Arc, Mutex}, time::Duratio
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+mod lang_engine;
 mod workspace;
 
 use pyre_python_engine::{
@@ -165,7 +166,8 @@ pub fn run() {
             workspace::delete_path,
             workspace::search_in_project,
             workspace::get_git_status,
-            workspace::pick_folder_dialog
+            workspace::pick_folder_dialog,
+            lang_engine::analyze_python_runtime
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

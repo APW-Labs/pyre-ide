@@ -1,0 +1,6 @@
+[project]
+name = "pyre-lang-engine"
+version = "0.1.0"
+description = "Runtime Python compiler introspection, completions, and documentation engine for Pyre IDE"
+requires-python = ">=3.9"
+dependencies = []
