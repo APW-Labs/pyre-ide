@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useState } from "react";
 import { EditorSettings } from "../types/atom";
 import { Octicon } from "./Octicon";
+import { SnowFall } from "./SnowFall";
+import pyreIcon from "../assets/pyre-icon.png";
 
 interface WelcomeTabProps {
   settings: EditorSettings;
@@ -64,6 +66,9 @@ export const AtomWordmarkLogo: React.FC<{ className?: string }> = ({
   </svg>
 );
 
+const isWinterSeason = (d: Date = new Date()) =>
+  d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+
 export const WelcomeTab: React.FC<WelcomeTabProps> = ({
   settings,
   onUpdateSettings,
@@ -75,142 +80,161 @@ export const WelcomeTab: React.FC<WelcomeTabProps> = ({
   onOpenThemes,
   onOpenPythonConsole,
 }) => {
+  const winter = isWinterSeason();
+  const [snowOn, setSnowOn] = useState(true);
+
   return (
-    <div className="atom-welcome">
-      <div className="atom-welcome-container">
-        <header className="atom-welcome-header">
-          <AtomWordmarkLogo />
-          <h1 className="atom-welcome-title">
-            A hackable text editor for the 21<sup>st</sup> Century
-          </h1>
-          <p className="atom-welcome-subtitle">
-            Pyre IDE — Classic Atom UI aesthetics powered by Rust + Tauri + CodeMirror 6
-          </p>
-        </header>
-
-        <section className="atom-welcome-panel">
-          <h2 className="atom-welcome-section-title">Get to know Pyre &amp; Atom</h2>
-
-          <details className="atom-welcome-card" open>
-            <summary className="atom-welcome-summary">
-              <Octicon name="repo" size={16} className="atom-welcome-summary-icon" />
-              <span>
-                Open a <span className="atom-welcome-highlight">Project</span>
-              </span>
-            </summary>
-            <div className="atom-welcome-detail">
-              <p>
-                Open individual files or a whole folder as a project. Opening a folder populates the
-                Tree View where you can browse files, create scripts, and inspect live Git statuses.
-              </p>
-              <div className="atom-welcome-actions">
-                <button type="button" className="atom-btn primary" onClick={onOpenFolder}>
-                  Open a Project
-                </button>
-                <button type="button" className="atom-btn single" onClick={onNewFile}>
-                  New Untitled File
-                </button>
-              </div>
-              <p className="atom-welcome-note">
-                <strong>Next time:</strong> Press <kbd className="atom-welcome-key">Ctrl+Shift+O</kbd>{" "}
-                to open a folder or <kbd className="atom-welcome-key">Ctrl+P</kbd> to fuzzy-find any
-                file.
-              </p>
+    <div className="pyre-welcome-stage">
+      <SnowFall active={winter && snowOn} />
+      <div className="atom-welcome">
+        <div className="atom-welcome-container">
+          <header className="atom-welcome-header">
+            <img className="pyre-welcome-icon" src={pyreIcon} alt="Pyre IDE" draggable={false} />
+            <div className="pyre-welcome-brand">
+              PYRE <span>IDE</span>
             </div>
-          </details>
+            <h1 className="atom-welcome-title">Build your ideas in a calmer workspace</h1>
+            <p className="atom-welcome-subtitle">
+              Designed and developed by APW Labs · Powered by Rust, Tauri, React &amp; CodeMirror
+            </p>
+          </header>
 
-          <details className="atom-welcome-card">
-            <summary className="atom-welcome-summary">
-              <Octicon name="terminal" size={16} className="atom-welcome-summary-icon" />
-              <span>
-                Run &amp; Manage <span className="atom-welcome-highlight">Python</span>
-              </span>
-            </summary>
-            <div className="atom-welcome-detail">
-              <p>
-                Discover system Python &amp; virtual environments, create new{" "}
-                <code>.venv</code> workspaces, and stream live stdout/stderr inside the bottom dock.
-              </p>
-              <div className="atom-welcome-actions">
-                <button type="button" className="atom-btn primary" onClick={onOpenPythonConsole}>
-                  Open Python Console
-                </button>
+          <section className="atom-welcome-panel">
+            <h2 className="atom-welcome-section-title">Get to know Pyre</h2>
+
+            <details className="atom-welcome-card" open>
+              <summary className="atom-welcome-summary">
+                <Octicon name="repo" size={16} className="atom-welcome-summary-icon" />
+                <span>
+                  Open a <span className="atom-welcome-highlight">Project</span>
+                </span>
+              </summary>
+              <div className="atom-welcome-detail">
+                <p>
+                  Open individual files or a whole folder as a project. Opening a folder populates
+                  the Tree View where you can browse files, create scripts, and inspect live Git
+                  statuses.
+                </p>
+                <div className="atom-welcome-actions">
+                  <button type="button" className="atom-btn primary" onClick={onOpenFolder}>
+                    Open a Project
+                  </button>
+                  <button type="button" className="atom-btn single" onClick={onNewFile}>
+                    New Untitled File
+                  </button>
+                </div>
+                <p className="atom-welcome-note">
+                  <strong>Next time:</strong> Press{" "}
+                  <kbd className="atom-welcome-key">Ctrl+Shift+O</kbd> to open a folder or{" "}
+                  <kbd className="atom-welcome-key">Ctrl+P</kbd> to fuzzy-find any file.
+                </p>
               </div>
-              <p className="atom-welcome-note">
-                <strong>Shortcut:</strong> Press <kbd className="atom-welcome-key">F5</kbd> to run
-                the active Python script or <kbd className="atom-welcome-key">Ctrl+`</kbd> to toggle
-                the dock.
-              </p>
-            </div>
-          </details>
+            </details>
 
-          <details className="atom-welcome-card">
-            <summary className="atom-welcome-summary">
-              <Octicon name="paintcan" size={16} className="atom-welcome-summary-icon" />
-              <span>
-                Choose a <span className="atom-welcome-highlight">Theme</span>
-              </span>
-            </summary>
-            <div className="atom-welcome-detail">
-              <p>
-                Pyre IDE ships with authentic One Dark, Atom Dark, One Light, and Atom Light UI &amp;
-                Syntax themes faithfully ported from Atom.
-              </p>
-              <div className="atom-welcome-actions">
-                <button type="button" className="atom-btn primary" onClick={onOpenThemes}>
-                  Open Theme Picker
-                </button>
-                <button type="button" className="atom-btn single" onClick={onOpenSettings}>
-                  Open Settings
-                </button>
+            <details className="atom-welcome-card">
+              <summary className="atom-welcome-summary">
+                <Octicon name="terminal" size={16} className="atom-welcome-summary-icon" />
+                <span>
+                  Run &amp; Manage <span className="atom-welcome-highlight">Python</span>
+                </span>
+              </summary>
+              <div className="atom-welcome-detail">
+                <p>
+                  Discover system Python &amp; virtual environments, create new <code>.venv</code>{" "}
+                  workspaces, and stream live stdout/stderr inside the bottom dock.
+                </p>
+                <div className="atom-welcome-actions">
+                  <button type="button" className="atom-btn primary" onClick={onOpenPythonConsole}>
+                    Open Python Console
+                  </button>
+                </div>
+                <p className="atom-welcome-note">
+                  <strong>Shortcut:</strong> Press <kbd className="atom-welcome-key">F5</kbd> to run
+                  the active Python script or <kbd className="atom-welcome-key">Ctrl+`</kbd> to
+                  toggle the dock.
+                </p>
               </div>
-            </div>
-          </details>
+            </details>
 
-          <details className="atom-welcome-card">
-            <summary className="atom-welcome-summary">
-              <Octicon name="keyboard" size={16} className="atom-welcome-summary-icon" />
-              <span>
-                Learn <span className="atom-welcome-highlight">Keyboard Shortcuts</span>
-              </span>
-            </summary>
-            <div className="atom-welcome-detail">
-              <p>
-                If you only remember one keyboard shortcut make it{" "}
-                <kbd className="atom-welcome-key">Ctrl+Shift+P</kbd>. This toggles the Command
-                Palette, which lists every workspace action and shortcut.
-              </p>
-              <div className="atom-welcome-actions">
-                <button type="button" className="atom-btn primary" onClick={onOpenCommandPalette}>
-                  Toggle Command Palette
-                </button>
-                <button type="button" className="atom-btn single" onClick={onOpenFuzzyFinder}>
-                  Find File (Ctrl+P)
-                </button>
+            <details className="atom-welcome-card">
+              <summary className="atom-welcome-summary">
+                <Octicon name="paintcan" size={16} className="atom-welcome-summary-icon" />
+                <span>
+                  Choose a <span className="atom-welcome-highlight">Theme</span>
+                </span>
+              </summary>
+              <div className="atom-welcome-detail">
+                <p>
+                  Pyre IDE ships with One Dark, Atom Dark, One Light, and Atom Light UI &amp; Syntax
+                  themes.
+                </p>
+                <div className="atom-welcome-actions">
+                  <button type="button" className="atom-btn primary" onClick={onOpenThemes}>
+                    Open Theme Picker
+                  </button>
+                  <button type="button" className="atom-btn single" onClick={onOpenSettings}>
+                    Open Settings
+                  </button>
+                </div>
               </div>
+            </details>
+
+            <details className="atom-welcome-card">
+              <summary className="atom-welcome-summary">
+                <Octicon name="keyboard" size={16} className="atom-welcome-summary-icon" />
+                <span>
+                  Learn <span className="atom-welcome-highlight">Keyboard Shortcuts</span>
+                </span>
+              </summary>
+              <div className="atom-welcome-detail">
+                <p>
+                  If you only remember one keyboard shortcut make it{" "}
+                  <kbd className="atom-welcome-key">Ctrl+Shift+P</kbd>. This toggles the Command
+                  Palette, which lists every workspace action and shortcut.
+                </p>
+                <div className="atom-welcome-actions">
+                  <button type="button" className="atom-btn primary" onClick={onOpenCommandPalette}>
+                    Toggle Command Palette
+                  </button>
+                  <button type="button" className="atom-btn single" onClick={onOpenFuzzyFinder}>
+                    Find File (Ctrl+P)
+                  </button>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <section className="atom-welcome-checkbox-row">
+            <label className="atom-input-label">
+              <input
+                type="checkbox"
+                className="atom-input-checkbox"
+                checked={settings.showWelcomeOnStart}
+                onChange={(e) => onUpdateSettings({ showWelcomeOnStart: e.target.checked })}
+              />
+              <span>Show Welcome Guide when opening Pyre IDE</span>
+            </label>
+          </section>
+
+          <footer className="atom-welcome-footer">
+            <div className="pyre-welcome-footer-brand">
+              <span>APW Labs</span>
+              <span className="atom-text-subtle">×</span>
+              <span>Pyre IDE</span>
             </div>
-          </details>
-        </section>
-
-        <section className="atom-welcome-checkbox-row">
-          <label className="atom-input-label">
-            <input
-              type="checkbox"
-              className="atom-input-checkbox"
-              checked={settings.showWelcomeOnStart}
-              onChange={(e) =>
-                onUpdateSettings({ showWelcomeOnStart: e.target.checked })
-              }
-            />
-            <span>Show Welcome Guide when opening Pyre IDE</span>
-          </label>
-        </section>
-
-        <footer className="atom-welcome-footer">
-          <span>atom.io</span>
-          <span className="atom-text-subtle">×</span>
-          <Octicon name="octoface" size={18} />
-        </footer>
+            {winter && (
+              <button
+                type="button"
+                className="pyre-chip"
+                aria-pressed={snowOn}
+                onClick={() => setSnowOn((s) => !s)}
+                title="Toggle snowfall"
+              >
+                ❄ Snow {snowOn ? "on" : "off"}
+              </button>
+            )}
+          </footer>
+        </div>
       </div>
     </div>
   );
