@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Octicon } from "./Octicon";
+import pyreGlyph from "../assets/pyre-glyph.png";
 
 export interface MenuEntry {
   label?: string;
@@ -127,44 +128,19 @@ export const MenuBar: React.FC<MenuBarProps> = ({
   return (
     <header className="atom-menu-bar" ref={barRef}>
       <div className="atom-menu-left">
-        <div className="atom-titlebar-brand" data-tauri-drag-region title="Pyre IDE — Atom">
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 120 120"
-            fill="none"
+        <div
+          className="atom-titlebar-brand"
+          data-tauri-drag-region
+          title="Pyre IDE"
+        >
+          <span
+            className="pyre-titlebar-glyph"
             aria-hidden="true"
-            style={{ pointerEvents: "none" }}
-          >
-            <circle cx="60" cy="60" r="10" fill="var(--accent-color)" />
-            <ellipse
-              cx="60"
-              cy="60"
-              rx="48"
-              ry="19"
-              transform="rotate(-30 60 60)"
-              stroke="currentColor"
-              strokeWidth="4.2"
-            />
-            <ellipse
-              cx="60"
-              cy="60"
-              rx="48"
-              ry="19"
-              transform="rotate(30 60 60)"
-              stroke="currentColor"
-              strokeWidth="4.2"
-            />
-            <ellipse
-              cx="60"
-              cy="60"
-              rx="48"
-              ry="19"
-              transform="rotate(90 60 60)"
-              stroke="currentColor"
-              strokeWidth="4.2"
-            />
-          </svg>
+            style={{
+              WebkitMaskImage: `url(${pyreGlyph})`,
+              maskImage: `url(${pyreGlyph})`,
+            }}
+          />
         </div>
 
         <nav className="atom-menu-items" aria-label="Application Menu">
@@ -200,17 +176,33 @@ export const MenuBar: React.FC<MenuBarProps> = ({
                             item.action?.();
                           }}
                         >
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "7px" }}>
-                            <span style={{ width: "13px", display: "inline-flex", justifyContent: "center" }}>
-                              {item.checked ? <Octicon name="check" size={12} /> : null}
+                          <span
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "7px",
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: "13px",
+                                display: "inline-flex",
+                                justifyContent: "center",
+                              }}
+                            >
+                              {item.checked ? (
+                                <Octicon name="check" size={12} />
+                              ) : null}
                             </span>
                             <span>{item.label}</span>
                           </span>
                           {item.shortcut && (
-                            <span className="atom-menu-shortcut">{item.shortcut}</span>
+                            <span className="atom-menu-shortcut">
+                              {item.shortcut}
+                            </span>
                           )}
                         </button>
-                      )
+                      ),
                     )}
                   </div>
                 )}
@@ -253,7 +245,11 @@ export const MenuBar: React.FC<MenuBarProps> = ({
           </button>
         )}
 
-        <div className="atom-window-controls" role="group" aria-label="Window Controls">
+        <div
+          className="atom-window-controls"
+          role="group"
+          aria-label="Window Controls"
+        >
           <button
             type="button"
             className="atom-win-btn minimize"
@@ -261,7 +257,13 @@ export const MenuBar: React.FC<MenuBarProps> = ({
             aria-label="Minimize window"
             onClick={handleMinimize}
           >
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <svg
+              width="11"
+              height="11"
+              viewBox="0 0 12 12"
+              fill="none"
+              aria-hidden="true"
+            >
               <path
                 d="M2 6.5H10"
                 stroke="currentColor"
@@ -279,7 +281,13 @@ export const MenuBar: React.FC<MenuBarProps> = ({
             onClick={handleToggleMaximize}
           >
             {isMaximized ? (
-              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <svg
+                width="11"
+                height="11"
+                viewBox="0 0 12 12"
+                fill="none"
+                aria-hidden="true"
+              >
                 <path
                   d="M4 3.5V2.4C4 2.18 4.18 2 4.4 2H9.6C9.82 2 10 2.18 10 2.4V7.6C10 7.82 9.82 8 9.6 8H8.5"
                   stroke="currentColor"
@@ -297,7 +305,13 @@ export const MenuBar: React.FC<MenuBarProps> = ({
                 />
               </svg>
             ) : (
-              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <svg
+                width="11"
+                height="11"
+                viewBox="0 0 12 12"
+                fill="none"
+                aria-hidden="true"
+              >
                 <rect
                   x="2.2"
                   y="2.2"
@@ -318,7 +332,13 @@ export const MenuBar: React.FC<MenuBarProps> = ({
             aria-label="Close window"
             onClick={handleClose}
           >
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <svg
+              width="11"
+              height="11"
+              viewBox="0 0 12 12"
+              fill="none"
+              aria-hidden="true"
+            >
               <path
                 d="M2.75 2.75L9.25 9.25M9.25 2.75L2.75 9.25"
                 stroke="currentColor"
