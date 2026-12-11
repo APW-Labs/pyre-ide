@@ -740,12 +740,12 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 21px;
-  padding: 0 10px;
-  border-radius: 4px;
-  border: 1px solid var(--button-border);
-  background: var(--button-bg);
-  box-shadow: inset 0 1px 0 var(--surface-sheen), 0 1px 2px rgba(0, 0, 0, 0.14);
+  height: 22px;
+  padding: 0 11px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--text-color) 18%, transparent);
+  background: color-mix(in srgb, var(--button-bg) 88%, var(--text-color) 6%);
+  box-shadow: inset 0 1px 0 var(--surface-sheen), 0 1px 2px rgba(0, 0, 0, 0.16);
   color: var(--text-color-highlight);
   font-size: 11px;
   font-weight: 500;
@@ -760,18 +760,18 @@ body,
 .atom-run-quick-btn:hover {
   background: var(--button-bg-hover);
   border-color: var(--accent-color);
-  box-shadow: inset 0 1px 0 var(--surface-sheen), 0 0 0 1px var(--accent-glow);
+  box-shadow: inset 0 1px 0 var(--surface-sheen), 0 0 0 2px var(--accent-glow);
 }
 
 .atom-run-quick-btn:active {
-  transform: translateY(0.5px);
+  transform: scale(0.97);
 }
 
 .atom-run-quick-btn.running {
   background: rgba(224, 108, 117, 0.16);
   border-color: rgba(224, 108, 117, 0.72);
   color: #e06c75;
-  box-shadow: 0 0 0 1px rgba(224, 108, 117, 0.18);
+  box-shadow: 0 0 0 1px rgba(224, 108, 117, 0.22);
 }
 
 /* ==========================================================================
@@ -1449,6 +1449,7 @@ body,
   flex: 1;
   overflow: auto;
   display: flex;
+  position: relative;
   font-size: 15px;
   line-height: 1.45;
   color: var(--text-color);
@@ -1461,6 +1462,62 @@ body,
   min-width: 300px;
   margin: auto;
   padding: 36px 24px;
+  position: relative;
+  z-index: 1;
+}
+
+.pyre-welcome-icon {
+  display: block;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 10px;
+  object-fit: contain;
+  border-radius: 26px;
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.28));
+}
+
+.pyre-welcome-brand {
+  margin-bottom: 8px;
+  color: var(--text-color-highlight);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+}
+
+.pyre-welcome-brand span {
+  color: var(--accent-color);
+}
+
+.pyre-snowfall {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pyre-snowflake {
+  position: absolute;
+  top: -12px;
+  display: block;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 5px rgba(255, 255, 255, 0.38);
+  animation-name: pyre-snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes pyre-snowfall {
+  0% {
+    transform: translate3d(0, -20px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift), 50vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--snow-drift) * -0.35), 100vh, 0) rotate(360deg);
+  }
 }
 
 .atom-welcome-header {
@@ -1633,21 +1690,39 @@ body,
 
 .atom-about-container {
   width: 100%;
-  max-width: 500px;
+  max-width: 620px;
 }
 
 .atom-about-logo {
   display: block;
   width: 100%;
-  max-width: 280px;
+  max-width: 150px;
   height: auto;
-  margin: 0 auto 14px auto;
-  color: var(--text-color-highlight);
-  transition: color 0.2s ease;
+  margin: 0 auto 12px auto;
+  border-radius: 34px;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.28));
 }
 
-.atom-about-atom-io:hover .atom-about-logo {
-  color: #5fb57d;
+.pyre-about-brand {
+  margin-bottom: 8px;
+}
+
+.pyre-about-name {
+  color: var(--text-color-highlight);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+}
+
+.pyre-about-name span {
+  color: var(--accent-color);
+}
+
+.pyre-about-by {
+  margin-top: 3px;
+  color: var(--text-color-subtle);
+  font-size: 12px;
+  letter-spacing: 0.04em;
 }
 
 .atom-about-header-info {
@@ -1732,12 +1807,80 @@ body,
 }
 
 .atom-about-love {
-  margin-top: 44px;
+  margin-top: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   color: var(--text-color);
+}
+
+.pyre-about-lab {
+  color: var(--text-color-highlight);
+  font-weight: 700;
+}
+
+.pyre-contributors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+  text-align: left;
+}
+
+.pyre-contributor {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  color: var(--text-color);
+  text-decoration: none;
+  border: 1px solid var(--pane-border);
+  border-radius: 8px;
+  background: var(--inset-panel-bg);
+  transition: 150ms ease;
+}
+
+.pyre-contributor:hover {
+  border-color: var(--accent-color);
+  background: var(--tree-hover-bg);
+  transform: translateY(-1px);
+}
+
+.pyre-contributor-avatar {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--accent-text);
+  background: var(--accent-bg-color);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.pyre-contributor-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.pyre-contributor-name {
+  color: var(--text-color-highlight);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pyre-contributor-role {
+  overflow: hidden;
+  color: var(--text-color-subtle);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .atom-about-credits {
@@ -1752,19 +1895,22 @@ body,
 
 .atom-btn-group {
   display: inline-flex;
-  border-radius: 4px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
 }
 
 .atom-btn {
-  height: 27px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 14px;
   background-color: var(--button-bg);
-  border: 1px solid var(--button-border);
-  box-shadow: inset 0 1px 0 var(--surface-sheen), 0 1px 2px rgba(0, 0, 0, 0.12);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0.04) 100%);
+  border: 1px solid color-mix(in srgb, var(--text-color) 18%, transparent);
+  box-shadow: inset 0 1px 0 var(--surface-sheen), 0 1px 2px rgba(0, 0, 0, 0.14);
   color: var(--text-color-highlight);
   font-size: 12px;
   font-weight: 500;
+  letter-spacing: 0.01em;
+  border-radius: 6px;
   cursor: pointer;
   font-family: inherit;
   display: inline-flex;
@@ -1779,17 +1925,25 @@ body,
     transform 80ms ease;
 }
 
+.atom-btn.sm {
+  height: 26px;
+  padding: 0 11px;
+  font-size: 11.5px;
+  border-radius: 6px;
+}
+
 .atom-btn:hover:not(:disabled) {
   background-color: var(--button-bg-hover);
   color: var(--text-color-selected);
-  border-color: rgba(157, 165, 180, 0.28);
+  border-color: color-mix(in srgb, var(--text-color) 32%, transparent);
+  box-shadow: inset 0 1px 0 var(--surface-sheen), 0 2px 6px rgba(0, 0, 0, 0.18);
   z-index: 1;
 }
 
 .atom-btn:active:not(:disabled) {
-  transform: translateY(0.5px);
+  transform: scale(0.975);
   background-color: var(--tool-panel-bg);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
 .atom-btn:focus-visible {
@@ -1800,32 +1954,35 @@ body,
 }
 
 .atom-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.42;
   cursor: default;
+  box-shadow: none;
 }
 
 .atom-btn.selected {
-  background-color: var(--accent-bg-color);
+  background-color: var(--accent-color);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(0, 0, 0, 0.08) 100%);
   color: var(--accent-text);
   border-color: var(--accent-color);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 4px var(--accent-glow);
   z-index: 1;
 }
 
 .atom-btn-group .atom-btn {
+  border-radius: 0;
   box-shadow: inset 0 1px 0 var(--surface-sheen);
 }
 
 .atom-btn-group .atom-btn:first-child {
-  border-radius: 4px 0 0 4px;
+  border-radius: 6px 0 0 6px;
 }
 
 .atom-btn-group .atom-btn:last-child {
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 6px 6px 0;
 }
 
 .atom-btn-group .atom-btn:only-child {
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .atom-btn-group .atom-btn + .atom-btn {
@@ -1834,26 +1991,43 @@ body,
 
 .atom-btn.primary {
   background-color: var(--accent-color);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.1) 0%, rgba(0, 0, 0, 0.08) 100%);
   color: var(--accent-text);
-  border-color: var(--accent-bg-color);
-  border-radius: 4px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 1px 3px rgba(0, 0, 0, 0.22);
+  border-color: color-mix(in srgb, var(--accent-color) 80%, #000000 20%);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 6px var(--accent-glow);
 }
 
 .atom-btn.primary:hover:not(:disabled) {
   background-color: var(--accent-bg-color);
   border-color: var(--accent-color);
   color: var(--accent-text);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 2px var(--accent-glow);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 0 2px var(--accent-glow);
 }
 
 .atom-btn.primary:active:not(:disabled) {
-  transform: translateY(0.5px);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.25);
+  transform: scale(0.975);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.26);
+}
+
+.atom-btn.danger {
+  background-color: rgba(224, 108, 117, 0.16);
+  background-image: none;
+  color: #e06c75;
+  border-color: rgba(224, 108, 117, 0.55);
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(224, 108, 117, 0.14);
+}
+
+.atom-btn.danger:hover:not(:disabled) {
+  background-color: rgba(224, 108, 117, 0.25);
+  border-color: #e06c75;
+  color: #ff8089;
+  box-shadow: 0 0 0 2px rgba(224, 108, 117, 0.22);
 }
 
 .atom-btn.single {
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .atom-input-label {
@@ -1981,10 +2155,10 @@ body,
   width: 100%;
   height: 26px;
   background: var(--input-bg);
-  border: 1px solid var(--input-border);
-  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--text-color) 16%, transparent);
+  border-radius: 6px;
   color: var(--text-color-highlight);
-  padding: 0 76px 0 8px;
+  padding: 0 76px 0 9px;
   font-size: 13px;
   font-family: var(--atom-mono-font);
   outline: none;
@@ -2189,26 +2363,145 @@ body,
 
 .atom-input,
 .atom-select {
-  height: 26px;
+  height: 30px;
   background: var(--input-bg);
-  border: 1px solid var(--input-border);
+  border: 1px solid color-mix(in srgb, var(--text-color) 16%, transparent);
   color: var(--text-color-highlight);
-  border-radius: 3px;
-  padding: 0 8px;
+  border-radius: 6px;
+  padding: 0 10px;
   font-size: 12px;
   font-family: inherit;
   outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.atom-input.sm,
+.atom-select.sm {
+  height: 26px;
+  padding: 0 8px;
 }
 
 .atom-select {
   background-color: var(--button-bg);
-  border-color: var(--button-border);
+  cursor: pointer;
+  color-scheme: dark;
+  appearance: auto;
+}
+
+.atom-select option,
+.atom-select optgroup {
+  background: var(--button-bg);
+  color: var(--text-color-highlight);
+}
+
+[data-atom-theme="one-light"] .atom-select,
+[data-atom-theme="atom-light"] .atom-select {
+  color-scheme: light;
+  background: var(--input-bg);
+  color: var(--text-color-highlight);
+  border-color: var(--input-border);
+}
+
+[data-atom-theme="one-light"] .atom-select option,
+[data-atom-theme="one-light"] .atom-select optgroup,
+[data-atom-theme="atom-light"] .atom-select option,
+[data-atom-theme="atom-light"] .atom-select optgroup {
+  background: var(--input-bg);
+  color: var(--text-color-highlight);
 }
 
 .atom-input:focus,
 .atom-select:focus {
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 1px var(--accent-color);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+/* Accent Color Customizer in Settings */
+.atom-accent-picker-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.atom-accent-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.atom-accent-swatch-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+}
+
+.atom-accent-swatch-btn.is-default {
+  width: auto;
+  padding: 0 9px;
+  border-radius: 12px;
+  background: var(--button-bg);
+  color: var(--text-color-highlight);
+  font-size: 11px;
+  font-weight: 500;
+  font-family: inherit;
+}
+
+.atom-accent-swatch-btn:hover {
+  transform: scale(1.1);
+}
+
+.atom-accent-swatch-btn.selected {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--accent-color);
+}
+
+.atom-accent-custom-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 9px 0 5px;
+  border-radius: 6px;
+  background: var(--inset-panel-bg);
+  border: 1px solid color-mix(in srgb, var(--text-color) 16%, transparent);
+  cursor: pointer;
+}
+
+.atom-color-input {
+  -webkit-appearance: none;
+  appearance: none;
+  border: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.atom-color-input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.atom-color-input::-webkit-color-swatch {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 4px;
+}
+
+.atom-accent-hex {
+  font-family: var(--atom-mono-font);
+  font-size: 11px;
+  color: var(--text-color-highlight);
 }
 
 .atom-keybindings-table {
@@ -2328,6 +2621,68 @@ body,
 
 .atom-log-line.exit {
   color: var(--status-warning);
+}
+
+.atom-log-line.stdin {
+  color: var(--accent-only-text-color);
+  font-weight: 500;
+}
+
+.atom-console-input-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--tool-panel-bg);
+  border-top: 1px solid var(--pane-border);
+}
+
+.atom-console-input-bar.active {
+  border-top-color: color-mix(in srgb, var(--accent-color) 45%, var(--pane-border));
+}
+
+.atom-console-prompt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--inset-panel-bg);
+  border: 1px solid var(--pane-border);
+  color: var(--text-color-subtle);
+  font-family: var(--atom-mono-font);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.atom-console-input-bar.active .atom-console-prompt-badge {
+  color: var(--accent-only-text-color);
+  border-color: color-mix(in srgb, var(--accent-color) 45%, transparent);
+}
+
+.atom-console-stdin-input {
+  flex: 1;
+  height: 26px;
+  background: var(--input-bg);
+  border: 1px solid color-mix(in srgb, var(--text-color) 16%, transparent);
+  border-radius: 6px;
+  color: var(--text-color-highlight);
+  padding: 0 10px;
+  font-size: 12px;
+  font-family: var(--atom-mono-font);
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.atom-console-stdin-input:focus {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
+.atom-console-stdin-input:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 /* ==========================================================================
@@ -2934,4 +3289,538 @@ body,
 
 .cm-atom-diag-error-line {
   background: rgba(255, 99, 71, 0.08);
+}
+
+/* ==========================================================================
+   PYRE UI POLISH — titlebar glyph, About, Welcome, snow, buttons, dropdowns
+   ========================================================================== */
+
+/* ---------- TopBar glyph (themed via currentColor mask) ---------- */
+.atom-titlebar-brand {
+  color: var(--text-color);
+  opacity: 0.92;
+}
+.pyre-titlebar-glyph {
+  display: block;
+  width: 18px;
+  height: 18px;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  pointer-events: none; /* keep the drag region working */
+}
+
+/* ---------- Shared chip ---------- */
+.pyre-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--text-color);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--text-color) 22%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.pyre-chip:hover {
+  color: var(--text-color-highlight);
+  background-color: var(--tree-hover-bg);
+  border-color: color-mix(in srgb, var(--text-color) 38%, transparent);
+}
+.pyre-chip:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+
+/* ---------- About ---------- */
+.atom-about.pyre-about {
+  justify-content: flex-start;
+  align-items: center;
+  padding: 40px 24px 48px;
+}
+.pyre-about-container {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  text-align: left;
+}
+.pyre-about-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.pyre-about-icon {
+  width: 88px;
+  height: 88px;
+  margin-bottom: 14px;
+  object-fit: cover;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--text-color) 18%, transparent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  user-select: none;
+}
+.pyre-about-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  line-height: 1.15;
+  color: var(--text-color-highlight);
+}
+.pyre-about-title span {
+  color: var(--accent-color);
+}
+.pyre-about-sub {
+  margin: 6px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-color-subtle);
+}
+.pyre-about-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.pyre-about-build {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+.pyre-about-build-row {
+  display: grid;
+  grid-template-columns: 74px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--text-color-subtle);
+  background: var(--inset-panel-bg);
+  border: 1px solid var(--pane-border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.pyre-about-build-row strong {
+  font-weight: 500;
+  color: var(--text-color-highlight);
+}
+.pyre-about-build-row:hover {
+  border-color: color-mix(in srgb, var(--accent-color) 60%, transparent);
+}
+.pyre-about-card {
+  padding: 14px 16px;
+  background: var(--inset-panel-bg);
+  border: 1px solid var(--pane-border);
+  border-radius: 8px;
+}
+.pyre-about-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pyre-about-status div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pyre-about-status strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color-highlight);
+}
+.pyre-about-status span {
+  font-size: 12px;
+  color: var(--text-color-subtle);
+}
+.pyre-about-actions {
+  display: flex;
+  justify-content: center;
+}
+.pyre-about-section-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-color-subtle);
+}
+.pyre-about-section-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--pane-border);
+}
+.pyre-people {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 10px;
+}
+.pyre-person {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  color: var(--text-color);
+  text-decoration: none;
+  background: var(--inset-panel-bg);
+  border: 1px solid var(--pane-border);
+  border-radius: 8px;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.pyre-person:hover {
+  border-color: color-mix(in srgb, var(--accent-color) 60%, transparent);
+  background: var(--tree-hover-bg);
+}
+.pyre-person:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+}
+.pyre-person-avatar {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  color: var(--accent-text);
+  background: var(--accent-bg-color);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-color) 20%, transparent);
+}
+.pyre-person-initial {
+  font-size: 17px;
+  font-weight: 800;
+}
+.pyre-person-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.pyre-person-photo.loaded {
+  opacity: 1;
+}
+.pyre-person-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pyre-person-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-color-highlight);
+}
+.pyre-person-role {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-color-subtle);
+}
+.pyre-person-gh {
+  flex-shrink: 0;
+  color: var(--text-color-subtle);
+}
+.pyre-person:hover .pyre-person-gh {
+  color: var(--text-color-highlight);
+}
+.pyre-about-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 4px;
+  font-size: 12.5px;
+  color: var(--text-color-subtle);
+}
+.pyre-about-footer strong {
+  color: var(--text-color-highlight);
+}
+
+/* ---------- Welcome layout ---------- */
+.pyre-welcome-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--base-bg);
+}
+.pyre-welcome-stage > .atom-welcome {
+  flex: 1;
+  min-width: 0;
+}
+.atom-welcome-container {
+  max-width: 640px;
+  padding: 44px 28px 36px;
+}
+.atom-welcome-header {
+  margin: 0 0 28px;
+}
+.pyre-welcome-icon {
+  width: 88px;
+  height: 88px;
+  margin: 0 auto 14px;
+  border-radius: 20px;
+  filter: none;
+  border: 1px solid color-mix(in srgb, var(--text-color) 18%, transparent);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  user-select: none;
+}
+.pyre-welcome-brand {
+  margin-bottom: 10px;
+  font-size: 13px;
+  letter-spacing: 0.22em;
+}
+.atom-welcome-title {
+  margin: 0 0 8px;
+  font-size: 22px;
+  line-height: 1.3;
+}
+.atom-welcome-subtitle {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.atom-welcome-section-title {
+  margin: 0 0 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: left;
+  color: var(--text-color-subtle);
+}
+.atom-welcome-card {
+  margin: 0 0 10px;
+  border-radius: 8px;
+}
+.atom-welcome-summary {
+  padding: 12px 16px;
+  font-size: 13.5px;
+}
+.atom-welcome-detail {
+  padding: 14px 16px;
+}
+.atom-welcome-checkbox-row {
+  margin-top: 20px;
+  text-align: left;
+}
+.atom-welcome-footer {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--pane-border);
+  justify-content: space-between;
+}
+.pyre-welcome-footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Snow (canvas, never blocks input, never scrolls) ---------- */
+.pyre-snow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* ---------- Buttons & surfaces: flat, crisp, no scale/jump/glow ---------- */
+.atom-btn,
+.atom-run-quick-btn {
+  background-image: none;
+  box-shadow: none;
+  border: 1px solid color-mix(in srgb, var(--text-color) 22%, transparent);
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.atom-btn:hover:not(:disabled),
+.atom-run-quick-btn:hover:not(:disabled) {
+  background-color: var(--button-bg-hover);
+  border-color: color-mix(in srgb, var(--text-color) 38%, transparent);
+  color: var(--text-color-highlight);
+  box-shadow: none;
+}
+.atom-btn:active:not(:disabled),
+.atom-run-quick-btn:active:not(:disabled) {
+  transform: none;
+  background-color: color-mix(in srgb, var(--button-bg) 82%, #000);
+  box-shadow: none;
+}
+.atom-btn:focus-visible,
+.atom-run-quick-btn:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+  border-color: var(--accent-color);
+  box-shadow: none;
+}
+.atom-btn:disabled,
+.atom-run-quick-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+}
+
+.atom-btn.primary,
+.atom-btn.selected {
+  background-color: var(--accent-color);
+  background-image: none;
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent-color) 78%, #000);
+  box-shadow: none;
+}
+.atom-btn.primary:hover:not(:disabled),
+.atom-btn.selected:hover:not(:disabled) {
+  background-color: var(--accent-bg-color);
+  border-color: color-mix(in srgb, var(--accent-color) 78%, #000);
+  color: var(--accent-text);
+  box-shadow: none;
+}
+.atom-btn.primary:active:not(:disabled) {
+  transform: none;
+  background-color: color-mix(in srgb, var(--accent-color) 82%, #000);
+  box-shadow: none;
+}
+
+.atom-btn.danger {
+  background-image: none;
+  box-shadow: none;
+}
+.atom-btn.danger:hover:not(:disabled) {
+  box-shadow: none;
+}
+.atom-btn.danger:active:not(:disabled) {
+  transform: none;
+  background-color: rgba(224, 108, 117, 0.32);
+  box-shadow: none;
+}
+
+.atom-btn-group,
+.atom-btn-group .atom-btn {
+  box-shadow: none;
+}
+.atom-run-quick-btn.running {
+  box-shadow: none;
+}
+
+.atom-input:focus,
+.atom-select:focus {
+  box-shadow: 0 0 0 1px var(--accent-color);
+}
+
+.atom-accent-swatch-btn {
+  transition: border-color 120ms ease;
+}
+.atom-accent-swatch-btn:hover:not(.selected) {
+  transform: none;
+  border-color: color-mix(in srgb, var(--text-color) 55%, transparent);
+}
+.atom-accent-swatch-btn.selected:hover {
+  transform: none;
+}
+
+/* ---------- AtomSelect (themed dropdown) ---------- */
+.pyre-select-trigger {
+  height: 30px;
+  min-width: 168px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--text-color-highlight);
+  background-color: var(--input-bg, var(--button-bg));
+  border: 1px solid color-mix(in srgb, var(--text-color) 22%, transparent);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.pyre-select-trigger.sm {
+  height: 26px;
+  min-width: 140px;
+}
+.pyre-select-trigger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text-color) 38%, transparent);
+}
+.pyre-select-trigger:focus-visible,
+.pyre-select-trigger.open {
+  outline: none;
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 1px var(--accent-color);
+}
+.pyre-select-trigger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pyre-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pyre-select-chevron {
+  flex-shrink: 0;
+  color: var(--text-color-subtle);
+}
+.pyre-select-menu {
+  position: fixed;
+  z-index: 1000;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  overflow-y: auto;
+  font-size: 12px;
+  color: var(--text-color);
+  background-color: var(--overlay-list-bg, var(--overlay-bg));
+  border: 1px solid color-mix(in srgb, var(--text-color) 22%, transparent);
+  border-radius: 6px;
+  box-shadow: var(--menu-shadow);
+}
+.pyre-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pyre-select-option.active {
+  background-color: var(--tree-selected-bg);
+  color: var(--text-color-highlight);
+}
+.pyre-select-option.selected {
+  color: var(--accent-color);
+  font-weight: 600;
 }
