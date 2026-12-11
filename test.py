@@ -12,6 +12,8 @@ def preorder_traversal(root):
     if root is None:
         return
     
-    print(root.val, end=" ")       # 1. Visit Root
-    preorder_recursive(root.left)  # 2. Traverse Left
-    preorder_recursive(root.right) # 3. Traverse Right
+    print(root.data, end=" ")       # 1. Visit Root
+    preorder_traversal(root.left)  # 2. Traverse Left
+    preorder_traversal(root.right) # 3. Traverse Right
+
+preorder_traversal(node)
