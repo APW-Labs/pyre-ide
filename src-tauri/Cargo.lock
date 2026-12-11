@@ -2742,6 +2742,7 @@ dependencies = [
 [[package]]
 name = "pyre-python-engine"
 version = "0.1.0"
+source = "git+https://github.com/APW-Labs/pyre-python-engine.git?branch=main#116bf2344fcf507fa2563b1b64f312215031b022"
 dependencies = [
  "async-stream",
  "dirs 5.0.1",
