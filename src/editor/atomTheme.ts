@@ -324,11 +324,12 @@ export function createAtomEditorTheme(
   options?: {
     scrollPastEnd?: boolean;
     fontLigatures?: boolean;
+    accentColor?: string;
   }
 ): Extension {
   const scrollPastEnd = options?.scrollPastEnd ?? true;
   const fontLigatures = options?.fontLigatures ?? true;
-  const p =
+  const basePalette =
     uiTheme === "one-light"
       ? oneLightPalette
       : uiTheme === "atom-light"
@@ -336,6 +337,15 @@ export function createAtomEditorTheme(
         : uiTheme === "atom-dark"
           ? atomDarkPalette
           : oneDarkPalette;
+  const customAccent = options?.accentColor?.trim();
+  const p = customAccent
+    ? {
+        ...basePalette,
+        cursor: customAccent,
+        matchingBracketBorder: customAccent,
+        searchSelectedBorder: customAccent,
+      }
+    : basePalette;
   const isDark = uiTheme === "one-dark" || uiTheme === "atom-dark";
 
   const editorTheme = EditorView.theme(
