@@ -1,3 +1,17 @@
-a = None
+class Node:
+    def __init__(self, data):
+        self.data = data
+        self.left = None
+        self.right = None
 
-for name in range():
+node: Node = Node(5)
+node.left = Node(4)
+node.right = Node(2)
+
+def preorder_traversal(root):
+    if root is None:
+        return
+    
+    print(root.val, end=" ")       # 1. Visit Root
+    preorder_recursive(root.left)  # 2. Traverse Left
+    preorder_recursive(root.right) # 3. Traverse Right
