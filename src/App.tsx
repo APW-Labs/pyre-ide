@@ -26,9 +26,10 @@ import { WelcomeTab } from "./components/WelcomeTab";
 import { SettingsSection, SettingsTab } from "./components/SettingsTab";
 import { AboutTab } from "./components/AboutTab";
 import { FindAndReplaceBar } from "./components/FindAndReplaceBar";
-import { BottomDock } from "./components/BottomDock";
+import { BottomDock, ConsoleLogItem } from "./components/BottomDock";
 import { AtomNotifications } from "./components/AtomNotifications";
 import { Octicon } from "./components/Octicon";
+import { getAccentCssVars } from "./utils/accentColor";
 import {
   CommandPaletteModal,
   FuzzyFinderModal,
@@ -41,6 +42,7 @@ const SETTINGS_STORAGE_KEY = "pyre_atom_settings_v1";
 
 const DEFAULT_SETTINGS: EditorSettings = {
   uiTheme: "one-dark",
+  accentColor: "",
   uiDensity: "default",
   tabSizing: "even",
   tabCloseButton: "right",
@@ -167,10 +169,7 @@ function countLeaves(node: PaneNode): number {
   return countLeaves(node.first) + countLeaves(node.second);
 }
 
-interface LogLine {
-  kind: "stdout" | "stderr" | "info" | "exit";
-  text: string;
-}
+type LogLine = ConsoleLogItem;
 
 export function App() {
   const [settings, setSettings] = useState<EditorSettings>(loadSettings);
@@ -360,9 +359,27 @@ export function App() {
     const flushTimer = window.setInterval(() => {
       if (logBufferRef.current.length > 0) {
         const batch = logBufferRef.current.splice(0, logBufferRef.current.length);
-        setLogs((prev) => [...prev.slice(-600), ...batch]);
+        setLogs((prev) => {
+          const next = [...prev];
+          for (const item of batch) {
+            if (
+              (item.kind === "stdout" || item.kind === "stderr") &&
+              next.length > 0 &&
+              next[next.length - 1].kind === item.kind &&
+              !next[next.length - 1].text.endsWith("\n")
+            ) {
+              next[next.length - 1] = {
+                ...next[next.length - 1],
+                text: next[next.length - 1].text + item.text,
+              };
+            } else {
+              next.push(item);
+            }
+          }
+          return next.slice(-600);
+        });
       }
-    }, 70);
+    }, 50);
 
     return () => {
       window.clearInterval(flushTimer);
@@ -801,6 +818,25 @@ export function App() {
       notify(String(err));
     }
   }, [activePid, notify]);
+
+  const sendPythonInput = useCallback(
+    async (inputText: string) => {
+      if (activePid === null) return;
+      try {
+        await invoke("send_python_input_command", {
+          pid: activePid,
+          input: inputText,
+        });
+        setLogs((prev) => [
+          ...prev,
+          { kind: "stdin", text: `› ${inputText}` },
+        ]);
+      } catch (err) {
+        notify(`Input failed: ${String(err)}`, "error");
+      }
+    },
+    [activePid, notify]
+  );
 
   const commands: CommandAction[] = useMemo(
     () => [
@@ -1501,6 +1537,7 @@ export function App() {
       data-atom-tab-sizing={settings.tabSizing}
       data-atom-tab-close={settings.tabCloseButton}
       data-atom-dock-buttons={settings.hideDockButtons ? "hidden" : "visible"}
+      style={getAccentCssVars(settings.accentColor)}
     >
       <MenuBar
         menus={topMenus}
@@ -1612,6 +1649,7 @@ export function App() {
               onChangeScriptPath={setScriptPath}
               onRunScript={runPython}
               onStopScript={stopPython}
+              onSendInput={sendPythonInput}
               onClearLogs={() => setLogs([])}
               onRescanInterpreters={fetchInterpreters}
               onOpenSearchMatch={(path, line) => openFile(path, true, line)}
