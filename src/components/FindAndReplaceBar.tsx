@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { Octicon } from "./Octicon";
 
 interface FindAndReplaceBarProps {
   open: boolean;
@@ -55,8 +55,62 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
 
   if (!open) return null;
 
+  const hasQuery = searchTerm.length > 0;
+  const resultClass = hasQuery
+    ? matchStats.total > 0
+      ? "has-results"
+      : "has-no-results"
+    : "";
+
   return (
-    <div className="atom-find-panel" role="region" aria-label="Find and Replace">
+    <div
+      className={`atom-find-panel ${resultClass}`}
+      role="region"
+      aria-label="Find and Replace"
+    >
+      <div className="atom-find-header">
+        <span className="atom-find-title">
+          {showReplace ? "Find and Replace in Current Buffer" : "Find in Current Buffer"}
+        </span>
+        <div className="atom-find-header-right">
+          <div className="atom-btn-group">
+            <button
+              type="button"
+              className={`atom-btn ${useRegex ? "selected" : ""}`}
+              title="Use Regex"
+              onClick={onToggleRegex}
+            >
+              .*
+            </button>
+            <button
+              type="button"
+              className={`atom-btn ${caseSensitive ? "selected" : ""}`}
+              title="Match Case"
+              onClick={onToggleCaseSensitive}
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              className={`atom-btn ${wholeWord ? "selected" : ""}`}
+              title="Whole Word"
+              onClick={onToggleWholeWord}
+            >
+              \b
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="atom-icon-btn"
+            title="Close Find Bar (Esc)"
+            onClick={onClose}
+          >
+            <Octicon name="x" size={14} />
+          </button>
+        </div>
+      </div>
+
       <div className="atom-find-row">
         <div className="atom-find-input-wrap">
           <input
@@ -75,40 +129,13 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
               }
             }}
           />
-          <span className="atom-find-count">
-            {searchTerm
-              ? matchStats.total > 0
+          {hasQuery && (
+            <span className="atom-find-count">
+              {matchStats.total > 0
                 ? `${matchStats.current || 1} of ${matchStats.total}`
-                : "no results"
-              : ""}
-          </span>
-        </div>
-
-        <div className="atom-btn-group">
-          <button
-            type="button"
-            className={`atom-btn ${useRegex ? "selected" : ""}`}
-            title="Use Regex"
-            onClick={onToggleRegex}
-          >
-            .*
-          </button>
-          <button
-            type="button"
-            className={`atom-btn ${caseSensitive ? "selected" : ""}`}
-            title="Match Case"
-            onClick={onToggleCaseSensitive}
-          >
-            Aa
-          </button>
-          <button
-            type="button"
-            className={`atom-btn ${wholeWord ? "selected" : ""}`}
-            title="Whole Word"
-            onClick={onToggleWholeWord}
-          >
-            \b
-          </button>
+                : "No results"}
+            </span>
+          )}
         </div>
 
         <div className="atom-btn-group">
@@ -118,7 +145,7 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
             title="Find Previous (Shift+Enter)"
             onClick={onFindPrev}
           >
-            <ChevronUp size={13} />
+            <Octicon name="chevron-up" size={12} />
           </button>
           <button
             type="button"
@@ -126,18 +153,9 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
             title="Find Next (Enter)"
             onClick={onFindNext}
           >
-            <ChevronDown size={13} />
+            <Octicon name="chevron-down" size={12} />
           </button>
         </div>
-
-        <button
-          type="button"
-          className="atom-icon-btn"
-          title="Close Find Bar (Esc)"
-          onClick={onClose}
-        >
-          <X size={14} />
-        </button>
       </div>
 
       {showReplace && (
@@ -159,12 +177,14 @@ export const FindAndReplaceBar: React.FC<FindAndReplaceBarProps> = ({
             />
           </div>
 
-          <button type="button" className="atom-btn single" onClick={onReplaceNext}>
-            Replace
-          </button>
-          <button type="button" className="atom-btn single" onClick={onReplaceAll}>
-            Replace All
-          </button>
+          <div className="atom-btn-group">
+            <button type="button" className="atom-btn" onClick={onReplaceNext}>
+              Replace
+            </button>
+            <button type="button" className="atom-btn" onClick={onReplaceAll}>
+              Replace All
+            </button>
+          </div>
         </div>
       )}
     </div>

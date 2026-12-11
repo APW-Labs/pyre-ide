@@ -1,15 +1,24 @@
-import React, { useState } from "react";
-import { Cpu, Keyboard, Palette, Settings, Sliders } from "lucide-react";
-import { EditorSettings, InterpreterMetadata, UiTheme } from "../types/atom";
+import React, { useEffect, useState } from "react";
+import {
+  EditorSettings,
+  InterpreterMetadata,
+  TabClosePosition,
+  TabSizingMode,
+  UiDensity,
+  UiTheme,
+} from "../types/atom";
+import { Octicon } from "./Octicon";
+
+export type SettingsSection = "core" | "editor" | "themes" | "keybindings" | "python";
 
 interface SettingsTabProps {
   settings: EditorSettings;
   interpreters: InterpreterMetadata[];
+  initialSection?: SettingsSection;
   onUpdateSettings: (patch: Partial<EditorSettings>) => void;
+  onResetSettings: () => void;
   onRescanInterpreters: () => void;
 }
-
-type SettingsSection = "core" | "editor" | "themes" | "keybindings" | "python";
 
 const KEYBINDINGS = [
   { key: "Ctrl+Shift+P", command: "command-palette:toggle", desc: "Open Command Palette" },
@@ -30,10 +39,16 @@ const KEYBINDINGS = [
 export const SettingsTab: React.FC<SettingsTabProps> = ({
   settings,
   interpreters,
+  initialSection = "core",
   onUpdateSettings,
+  onResetSettings,
   onRescanInterpreters,
 }) => {
-  const [section, setSection] = useState<SettingsSection>("core");
+  const [section, setSection] = useState<SettingsSection>(initialSection);
+
+  useEffect(() => {
+    setSection(initialSection);
+  }, [initialSection]);
 
   return (
     <div className="atom-settings-view">
@@ -43,7 +58,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className={`atom-settings-nav-item ${section === "core" ? "active" : ""}`}
           onClick={() => setSection("core")}
         >
-          <Settings size={15} />
+          <Octicon name="settings" size={16} />
           <span>Core</span>
         </button>
         <button
@@ -51,7 +66,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className={`atom-settings-nav-item ${section === "editor" ? "active" : ""}`}
           onClick={() => setSection("editor")}
         >
-          <Sliders size={15} />
+          <Octicon name="code" size={16} />
           <span>Editor</span>
         </button>
         <button
@@ -59,15 +74,15 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className={`atom-settings-nav-item ${section === "themes" ? "active" : ""}`}
           onClick={() => setSection("themes")}
         >
-          <Palette size={15} />
-          <span>Themes</span>
+          <Octicon name="paintcan" size={16} />
+          <span>Themes &amp; Layout</span>
         </button>
         <button
           type="button"
           className={`atom-settings-nav-item ${section === "keybindings" ? "active" : ""}`}
           onClick={() => setSection("keybindings")}
         >
-          <Keyboard size={15} />
+          <Octicon name="keyboard" size={16} />
           <span>Keybindings</span>
         </button>
         <button
@@ -75,18 +90,73 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           className={`atom-settings-nav-item ${section === "python" ? "active" : ""}`}
           onClick={() => setSection("python")}
         >
-          <Cpu size={15} />
-          <span>Python Engine</span>
+          <Octicon name="terminal" size={16} />
+          <span>Python &amp; Intel</span>
         </button>
+
+        <div style={{ marginTop: "auto", padding: "14px 18px" }}>
+          <button
+            type="button"
+            className="atom-btn single"
+            style={{ width: "100%" }}
+            onClick={onResetSettings}
+          >
+            Reset Defaults
+          </button>
+        </div>
       </nav>
 
       <div className="atom-settings-content">
         {section === "core" && (
           <div className="atom-settings-section">
-            <h1 className="atom-settings-h1">Core Settings</h1>
+            <h1 className="atom-settings-h1">
+              <Octicon name="settings" size={20} color="var(--text-color-subtle)" />
+              <span>Core Settings</span>
+            </h1>
             <p className="atom-settings-desc">
-              General workspace and file-browser behavior for Pyre IDE (Atom UI).
+              These are Atom&apos;s core settings which affect workspace behavior, autosave, and
+              file browsing.
             </p>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Auto Save</div>
+                  <div className="atom-control-sub">
+                    Automatically save modified files when switching tabs, blurring the editor, or
+                    after an idle delay.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  className="atom-input-checkbox"
+                  checked={settings.autoSave}
+                  onChange={(e) => onUpdateSettings({ autoSave: e.target.checked })}
+                />
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Auto Save Trigger Timing</div>
+                  <div className="atom-control-sub">
+                    Choose whether Auto Save runs immediately on blur/tab switch or also after typing
+                    pauses.
+                  </div>
+                </div>
+                <select
+                  className="atom-select"
+                  disabled={!settings.autoSave}
+                  value={settings.autoSaveDelayMs}
+                  onChange={(e) => onUpdateSettings({ autoSaveDelayMs: Number(e.target.value) })}
+                >
+                  <option value={0}>On Focus / Tab Change</option>
+                  <option value={800}>After 800ms Idle</option>
+                  <option value={2000}>After 2s Idle</option>
+                </select>
+              </div>
+            </div>
 
             <div className="atom-control-group">
               <div className="atom-control-row">
@@ -98,6 +168,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
                 <input
                   type="checkbox"
+                  className="atom-input-checkbox"
                   checked={settings.showHiddenFiles}
                   onChange={(e) => onUpdateSettings({ showHiddenFiles: e.target.checked })}
                 />
@@ -114,26 +185,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 </div>
                 <input
                   type="checkbox"
+                  className="atom-input-checkbox"
                   checked={settings.showWelcomeOnStart}
                   onChange={(e) =>
                     onUpdateSettings({ showWelcomeOnStart: e.target.checked })
                   }
-                />
-              </div>
-            </div>
-
-            <div className="atom-control-group">
-              <div className="atom-control-row">
-                <div>
-                  <div className="atom-control-title">Auto Save on Focus Change</div>
-                  <div className="atom-control-sub">
-                    Automatically write modified files back to disk when saving manually is skipped.
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.autoSave}
-                  onChange={(e) => onUpdateSettings({ autoSave: e.target.checked })}
                 />
               </div>
             </div>
@@ -142,21 +198,24 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
         {section === "editor" && (
           <div className="atom-settings-section">
-            <h1 className="atom-settings-h1">Editor Settings</h1>
+            <h1 className="atom-settings-h1">
+              <Octicon name="code" size={20} color="var(--text-color-subtle)" />
+              <span>Editor Settings</span>
+            </h1>
             <p className="atom-settings-desc">
-              Configure typography, indentation, wrapping, and gutter visibility.
+              Configure typography, indentation, wrap guides, scrolling, and buffer display.
             </p>
 
             <div className="atom-control-group">
               <div className="atom-control-row">
                 <div>
                   <div className="atom-control-title">Font Family</div>
-                  <div className="atom-control-sub">Monospace font stack for code buffers.</div>
+                  <div className="atom-control-sub">The name of the font family used for editor text.</div>
                 </div>
                 <input
                   type="text"
                   className="atom-input"
-                  style={{ width: "260px" }}
+                  style={{ width: "280px" }}
                   value={settings.fontFamily}
                   onChange={(e) => onUpdateSettings({ fontFamily: e.target.value })}
                 />
@@ -174,7 +233,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   min={10}
                   max={28}
                   className="atom-input"
-                  style={{ width: "80px" }}
+                  style={{ width: "84px" }}
                   value={settings.fontSize}
                   onChange={(e) =>
                     onUpdateSettings({ fontSize: Math.max(10, Number(e.target.value) || 14) })
@@ -187,7 +246,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               <div className="atom-control-row">
                 <div>
                   <div className="atom-control-title">Line Height</div>
-                  <div className="atom-control-sub">Multiplier for editor line spacing.</div>
+                  <div className="atom-control-sub">Height of editor lines, as a multiplier of font size.</div>
                 </div>
                 <input
                   type="number"
@@ -195,7 +254,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                   min={1.1}
                   max={2.2}
                   className="atom-input"
-                  style={{ width: "80px" }}
+                  style={{ width: "84px" }}
                   value={settings.lineHeight}
                   onChange={(e) =>
                     onUpdateSettings({ lineHeight: Math.max(1.1, Number(e.target.value) || 1.5) })
@@ -207,8 +266,26 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="atom-control-group">
               <div className="atom-control-row">
                 <div>
+                  <div className="atom-control-title">Font Ligatures</div>
+                  <div className="atom-control-sub">
+                    Enable contextual coding ligatures (such as -&gt;, !=, ===) when supported by the
+                    font.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  className="atom-input-checkbox"
+                  checked={settings.fontLigatures}
+                  onChange={(e) => onUpdateSettings({ fontLigatures: e.target.checked })}
+                />
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
                   <div className="atom-control-title">Tab Length</div>
-                  <div className="atom-control-sub">Number of spaces used per indentation level.</div>
+                  <div className="atom-control-sub">Number of spaces used to represent a tab.</div>
                 </div>
                 <select
                   className="atom-select"
@@ -225,13 +302,53 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="atom-control-group">
               <div className="atom-control-row">
                 <div>
-                  <div className="atom-control-title">Soft Wrap</div>
+                  <div className="atom-control-title">Show Wrap Guide</div>
                   <div className="atom-control-sub">
-                    Wrap lines that exceed the width of the editor viewport.
+                    Render Atom&apos;s vertical wrap-guide line at the preferred line length.
                   </div>
                 </div>
                 <input
                   type="checkbox"
+                  className="atom-input-checkbox"
+                  checked={settings.showWrapGuide}
+                  onChange={(e) => onUpdateSettings({ showWrapGuide: e.target.checked })}
+                />
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Preferred Line Length</div>
+                  <div className="atom-control-sub">
+                    Column position of the vertical wrap guide (PEP 8 uses 79/80 or 100).
+                  </div>
+                </div>
+                <select
+                  className="atom-select"
+                  value={settings.preferredLineLength}
+                  onChange={(e) =>
+                    onUpdateSettings({ preferredLineLength: Number(e.target.value) })
+                  }
+                >
+                  <option value={80}>80 columns</option>
+                  <option value={100}>100 columns</option>
+                  <option value={120}>120 columns</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Soft Wrap</div>
+                  <div className="atom-control-sub">
+                    Wraps lines that exceed the width of the window.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  className="atom-input-checkbox"
                   checked={settings.softWrap}
                   onChange={(e) => onUpdateSettings({ softWrap: e.target.checked })}
                 />
@@ -241,12 +358,29 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="atom-control-group">
               <div className="atom-control-row">
                 <div>
-                  <div className="atom-control-title">Show Line Numbers</div>
-                  <div className="atom-control-sub">Render line numbers in the left gutter.</div>
+                  <div className="atom-control-title">Scroll Past End</div>
+                  <div className="atom-control-sub">
+                    Allow the editor to be scrolled past the end of the last line.
+                  </div>
                 </div>
                 <input
                   type="checkbox"
-                  className="atom-checkbox"
+                  className="atom-input-checkbox"
+                  checked={settings.scrollPastEnd}
+                  onChange={(e) => onUpdateSettings({ scrollPastEnd: e.target.checked })}
+                />
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Show Line Numbers</div>
+                  <div className="atom-control-sub">Show line numbers in the editor&apos;s gutter.</div>
+                </div>
+                <input
+                  type="checkbox"
+                  className="atom-input-checkbox"
                   checked={settings.showLineNumbers}
                   onChange={(e) => onUpdateSettings({ showLineNumbers: e.target.checked })}
                 />
@@ -256,12 +390,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             <div className="atom-control-group">
               <div className="atom-control-row">
                 <div>
-                  <div className="atom-control-title">Show Indent Guides</div>
-                  <div className="atom-control-sub">Render subtle vertical Atom indentation guide lines.</div>
+                  <div className="atom-control-title">Show Indent Guide</div>
+                  <div className="atom-control-sub">Show indentation indicators in the editor.</div>
                 </div>
                 <input
                   type="checkbox"
-                  className="atom-checkbox"
+                  className="atom-input-checkbox"
                   checked={settings.showIndentGuide}
                   onChange={(e) => onUpdateSettings({ showIndentGuide: e.target.checked })}
                 />
@@ -272,11 +406,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               <div className="atom-control-row">
                 <div>
                   <div className="atom-control-title">Show Invisibles</div>
-                  <div className="atom-control-sub">Highlight special control characters.</div>
+                  <div className="atom-control-sub">Render placeholders for invisible characters.</div>
                 </div>
                 <input
                   type="checkbox"
-                  className="atom-checkbox"
+                  className="atom-input-checkbox"
                   checked={settings.showInvisibles}
                   onChange={(e) => onUpdateSettings({ showInvisibles: e.target.checked })}
                 />
@@ -287,9 +421,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
         {section === "themes" && (
           <div className="atom-settings-section">
-            <h1 className="atom-settings-h1">Themes</h1>
+            <h1 className="atom-settings-h1">
+              <Octicon name="paintcan" size={20} color="var(--text-color-subtle)" />
+              <span>Themes &amp; UI Layout</span>
+            </h1>
             <p className="atom-settings-desc">
-              Select an iconic Atom UI &amp; Syntax theme preset.
+              Select an iconic Atom UI &amp; Syntax theme and customize One Dark UI chrome geometry.
             </p>
 
             <div className="atom-control-group">
@@ -297,7 +434,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 <div>
                   <div className="atom-control-title">UI &amp; Syntax Theme</div>
                   <div className="atom-control-sub">
-                    One Dark is Atom&apos;s classic default theme.
+                    One Dark is Atom&apos;s iconic default; Atom Dark &amp; Atom Light feature
+                    classic angled tabs.
                   </div>
                 </div>
                 <select
@@ -307,9 +445,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     onUpdateSettings({ uiTheme: e.target.value as UiTheme })
                   }
                 >
-                  <option value="one-dark">One Dark (Classic Atom)</option>
-                  <option value="atom-dark">Atom Dark (Original)</option>
+                  <option value="one-dark">One Dark</option>
+                  <option value="atom-dark">Atom Dark</option>
                   <option value="one-light">One Light</option>
+                  <option value="atom-light">Atom Light</option>
                 </select>
               </div>
 
@@ -319,7 +458,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     {
                       id: "one-dark" as UiTheme,
                       name: "One Dark",
-                      sub: "Classic Atom UI",
+                      sub: "one-dark-ui + syntax",
                       bg: "#282c34",
                       fg: "#abb2bf",
                       kw: "#c678dd",
@@ -330,24 +469,35 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                     {
                       id: "atom-dark" as UiTheme,
                       name: "Atom Dark",
-                      sub: "Original Dark",
+                      sub: "atom-dark-ui + syntax",
                       bg: "#1d1f21",
                       fg: "#c5c8c6",
-                      kw: "#b294bb",
-                      fn: "#81a2be",
-                      str: "#b5bd68",
-                      accent: "#528bff",
+                      kw: "#96cbfe",
+                      fn: "#ffd2a7",
+                      str: "#a8ff60",
+                      accent: "#4182c4",
                     },
                     {
                       id: "one-light" as UiTheme,
                       name: "One Light",
-                      sub: "Crisp Daylight",
+                      sub: "one-light-ui + syntax",
                       bg: "#fafafa",
                       fg: "#383a42",
                       kw: "#a626a4",
                       fn: "#4078f2",
                       str: "#50a14f",
                       accent: "#526fff",
+                    },
+                    {
+                      id: "atom-light" as UiTheme,
+                      name: "Atom Light",
+                      sub: "atom-light-ui + syntax",
+                      bg: "#ffffff",
+                      fg: "#555555",
+                      kw: "#222222",
+                      fn: "#990000",
+                      str: "#718c00",
+                      accent: "#6aa5e9",
                     },
                   ] as const
                 ).map((preset) => {
@@ -399,48 +549,112 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 })}
               </div>
             </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">UI Layout Density</div>
+                  <div className="atom-control-sub">
+                    Adjusts chrome font sizing and tree row breathing room (Compact / Default / Spacious).
+                  </div>
+                </div>
+                <select
+                  className="atom-select"
+                  value={settings.uiDensity}
+                  onChange={(e) => onUpdateSettings({ uiDensity: e.target.value as UiDensity })}
+                >
+                  <option value="compact">Compact</option>
+                  <option value="default">Auto / Default</option>
+                  <option value="spacious">Spacious</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Tab Sizing</div>
+                  <div className="atom-control-sub">
+                    Ported from Atom One Dark UI config: Even fills equally, Minimum fits titles, Maximum fills full bar.
+                  </div>
+                </div>
+                <select
+                  className="atom-select"
+                  value={settings.tabSizing}
+                  onChange={(e) => onUpdateSettings({ tabSizing: e.target.value as TabSizingMode })}
+                >
+                  <option value="even">Even</option>
+                  <option value="minimum">Minimum (Auto-fit)</option>
+                  <option value="maximum">Maximum (Full width)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Tab Close Button Position</div>
+                  <div className="atom-control-sub">
+                    Place the tab close / modified dot icon on the right or left side of tabs.
+                  </div>
+                </div>
+                <select
+                  className="atom-select"
+                  value={settings.tabCloseButton}
+                  onChange={(e) =>
+                    onUpdateSettings({ tabCloseButton: e.target.value as TabClosePosition })
+                  }
+                >
+                  <option value="right">Right</option>
+                  <option value="left">Left</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Hide Dock Toggle Buttons</div>
+                  <div className="atom-control-sub">
+                    Hide the semi-circle edge toggle buttons when you prefer keyboard shortcuts or Status Bar icons.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  className="atom-input-checkbox"
+                  checked={settings.hideDockButtons}
+                  onChange={(e) => onUpdateSettings({ hideDockButtons: e.target.checked })}
+                />
+              </div>
+            </div>
           </div>
         )}
 
         {section === "keybindings" && (
           <div className="atom-settings-section">
-            <h1 className="atom-settings-h1">Keybindings</h1>
+            <h1 className="atom-settings-h1">
+              <Octicon name="keyboard" size={20} color="var(--text-color-subtle)" />
+              <span>Keybindings</span>
+            </h1>
             <p className="atom-settings-desc">
               Active Atom keyboard shortcuts available across the workspace.
             </p>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+            <table className="atom-keybindings-table">
               <thead>
-                <tr
-                  style={{
-                    borderBottom: "1px solid var(--pane-border)",
-                    color: "var(--text-color-subtle)",
-                    textAlign: "left",
-                  }}
-                >
-                  <th style={{ padding: "8px 6px" }}>Keystroke</th>
-                  <th style={{ padding: "8px 6px" }}>Command</th>
-                  <th style={{ padding: "8px 6px" }}>Description</th>
+                <tr>
+                  <th>Keystroke</th>
+                  <th>Command</th>
+                  <th>Description</th>
                 </tr>
               </thead>
               <tbody>
                 {KEYBINDINGS.map((kb) => (
-                  <tr
-                    key={kb.command}
-                    style={{ borderBottom: "1px solid var(--pane-border)" }}
-                  >
-                    <td style={{ padding: "8px 6px" }}>
-                      <span className="atom-kbd">{kb.key}</span>
+                  <tr key={kb.command}>
+                    <td>
+                      <span className="atom-key-binding">{kb.key}</span>
                     </td>
-                    <td
-                      style={{
-                        padding: "8px 6px",
-                        fontFamily: "var(--atom-mono-font)",
-                        color: "var(--accent-color)",
-                      }}
-                    >
-                      {kb.command}
-                    </td>
-                    <td style={{ padding: "8px 6px" }}>{kb.desc}</td>
+                    <td className="atom-keybinding-cmd">{kb.command}</td>
+                    <td>{kb.desc}</td>
                   </tr>
                 ))}
               </tbody>
@@ -450,11 +664,72 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
         {section === "python" && (
           <div className="atom-settings-section">
-            <h1 className="atom-settings-h1">Pyre Python Engine</h1>
+            <h1 className="atom-settings-h1">
+              <Octicon name="terminal" size={20} color="var(--text-color-subtle)" />
+              <span>Pyre Python &amp; Language Intelligence</span>
+            </h1>
             <p className="atom-settings-desc">
-              Rust-backed Python interpreter scanner and process supervisor.
+              Live Python compiler introspection (`pyre-lang-engine`) for runtime suggestions,
+              parameter signatures, docstrings, and syntax diagnostics.
             </p>
-            <div style={{ marginBottom: "14px" }}>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Runtime Compiler Code Suggestions</div>
+                  <div className="atom-control-sub">
+                    Introspect live modules, classes, functions, and builtins using the active Python
+                    interpreter.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  className="atom-input-checkbox"
+                  checked={settings.enableRuntimeAutocomplete}
+                  onChange={(e) =>
+                    onUpdateSettings({ enableRuntimeAutocomplete: e.target.checked })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Hover Documentation &amp; Parameter Hints</div>
+                  <div className="atom-control-sub">
+                    Show what arguments to pass and what a function does when hovering or typing calls.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  className="atom-input-checkbox"
+                  checked={settings.enableHoverDocs}
+                  onChange={(e) => onUpdateSettings({ enableHoverDocs: e.target.checked })}
+                />
+              </div>
+            </div>
+
+            <div className="atom-control-group">
+              <div className="atom-control-row">
+                <div>
+                  <div className="atom-control-title">Live Compiler Syntax Diagnostics</div>
+                  <div className="atom-control-sub">
+                    Underline Python syntax and indentation errors directly from the Python compiler.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  className="atom-input-checkbox"
+                  checked={settings.enableSyntaxDiagnostics}
+                  onChange={(e) =>
+                    onUpdateSettings({ enableSyntaxDiagnostics: e.target.checked })
+                  }
+                />
+              </div>
+            </div>
+
+            <div style={{ margin: "18px 0 14px 0" }}>
               <button type="button" className="atom-btn primary" onClick={onRescanInterpreters}>
                 Re-scan System Interpreters
               </button>
@@ -468,11 +743,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                 interpreters.map((interp, idx) => (
                   <div
                     key={idx}
+                    className="atom-inset-panel"
                     style={{
                       padding: "10px 12px",
-                      background: "var(--tool-panel-bg)",
-                      border: "1px solid var(--pane-border)",
-                      borderRadius: "4px",
                       fontFamily: "var(--atom-mono-font)",
                       fontSize: "12px",
                     }}

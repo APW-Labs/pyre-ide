@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Cpu, Play, Plus, RefreshCw, Search, Square, Terminal, Trash2, X } from "lucide-react";
 import { BottomDockTab, InterpreterMetadata, ProjectSearchMatch } from "../types/atom";
+import { Octicon } from "./Octicon";
 
 interface LogItem {
   kind: "stdout" | "stderr" | "info" | "exit";
@@ -117,7 +117,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             className={`atom-dock-tab ${activeTab === "console" ? "active" : ""}`}
             onClick={() => onChangeTab("console")}
           >
-            <Terminal size={12} />
+            <Octicon name="terminal" size={13} />
             <span>Python Console</span>
           </button>
           <button
@@ -125,7 +125,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             className={`atom-dock-tab ${activeTab === "search" ? "active" : ""}`}
             onClick={() => onChangeTab("search")}
           >
-            <Search size={12} />
+            <Octicon name="search" size={13} />
             <span>Project Find ({matches.length})</span>
           </button>
           <button
@@ -133,7 +133,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             className={`atom-dock-tab ${activeTab === "environments" ? "active" : ""}`}
             onClick={() => onChangeTab("environments")}
           >
-            <Cpu size={12} />
+            <Octicon name="server" size={13} />
             <span>Python Environments ({interpreters.length})</span>
           </button>
         </div>
@@ -144,7 +144,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           title="Close Bottom Dock (Ctrl+`)"
           onClick={onClose}
         >
-          <X size={13} />
+          <Octicon name="x" size={14} />
         </button>
       </div>
 
@@ -181,7 +181,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   style={{ height: "23px", color: "#e06c75", borderColor: "#e06c75" }}
                   onClick={onStopScript}
                 >
-                  <Square size={11} fill="currentColor" />
+                  <Octicon name="stop" size={11} />
                   <span>Stop ({activePid})</span>
                 </button>
               ) : (
@@ -191,7 +191,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   style={{ height: "23px" }}
                   onClick={onRunScript}
                 >
-                  <Play size={11} fill="currentColor" />
+                  <Octicon name="playback-play" size={11} />
                   <span>Run</span>
                 </button>
               )}
@@ -201,7 +201,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 title="Clear Console"
                 onClick={onClearLogs}
               >
-                <Trash2 size={13} />
+                <Octicon name="trashcan" size={13} />
               </button>
             </div>
 
@@ -294,7 +294,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 onClick={onRescanInterpreters}
                 disabled={loadingInterpreters}
               >
-                <RefreshCw size={12} />
+                <Octicon name="sync" size={12} />
                 <span>{loadingInterpreters ? "Scanning..." : "Re-scan Interpreters"}</span>
               </button>
               <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "6px" }}>
@@ -312,7 +312,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   onClick={handleCreateVenv}
                   disabled={creatingVenv || !rootPath}
                 >
-                  <Plus size={12} />
+                  <Octicon name="plus" size={12} />
                   <span>{creatingVenv ? "Creating..." : "Create Venv"}</span>
                 </button>
               </div>

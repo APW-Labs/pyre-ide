@@ -1,14 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  ChevronRight,
-  FilePlus,
-  FolderOpen,
-  FolderPlus,
-  RefreshCw,
-} from "lucide-react";
 import { FileEntry } from "../types/atom";
 import { FileIcon } from "./FileIcon";
+import { Octicon } from "./Octicon";
 
 interface TreeViewProps {
   rootPath: string;
@@ -114,7 +108,6 @@ export const TreeView: React.FC<TreeViewProps> = ({
     if (expandedDirs[selectedPath] !== undefined || dirChildren[selectedPath] !== undefined) {
       return selectedPath;
     }
-    // Check if selectedPath is a directory in cached entries
     for (const entries of Object.values(dirChildren)) {
       const found = entries.find((e) => e.path === selectedPath);
       if (found) {
@@ -202,12 +195,13 @@ export const TreeView: React.FC<TreeViewProps> = ({
     return (
       <div
         className="atom-tree-row"
-        style={{ paddingLeft: `${depth * 14 + 10}px` }}
+        style={{ paddingLeft: `${depth * 14 + 8}px` }}
       >
         <span className="atom-tree-chevron" />
         <FileIcon
           name={inlineValue || "untitled"}
           isDir={inlineEdit.kind === "new-dir"}
+          size={15}
         />
         <input
           autoFocus
@@ -258,7 +252,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
             <React.Fragment key={entry.path}>
               <div
                 className={`atom-tree-row ${isSelected ? "selected" : ""} ${statusClass}`}
-                style={{ paddingLeft: `${depth * 14 + 10}px` }}
+                style={{ paddingLeft: `${depth * 14 + 8}px` }}
                 onClick={() => {
                   onSelectPath(entry.path);
                   if (entry.is_dir) {
@@ -287,9 +281,9 @@ export const TreeView: React.FC<TreeViewProps> = ({
                 title={entry.path}
               >
                 <span className={`atom-tree-chevron ${entry.is_dir && isOpen ? "open" : ""}`}>
-                  {entry.is_dir ? <ChevronRight size={12} /> : null}
+                  {entry.is_dir ? <Octicon name="chevron-right" size={11} /> : null}
                 </span>
-                <FileIcon name={entry.name} isDir={entry.is_dir} isOpen={isOpen} />
+                <FileIcon name={entry.name} isDir={entry.is_dir} isOpen={isOpen} size={15} />
                 {isRenaming ? (
                   <input
                     autoFocus
@@ -320,51 +314,12 @@ export const TreeView: React.FC<TreeViewProps> = ({
   };
 
   return (
-    <aside className="atom-tree-view" aria-label="Project Tree View">
-      <div className="atom-tree-header">
-        <span>Project</span>
-        <div className="atom-tree-header-actions">
-          <button
-            type="button"
-            className="atom-icon-btn"
-            title="New File"
-            onClick={() => startNewFile()}
-          >
-            <FilePlus size={13} />
-          </button>
-          <button
-            type="button"
-            className="atom-icon-btn"
-            title="New Folder"
-            onClick={() => startNewDir()}
-          >
-            <FolderPlus size={13} />
-          </button>
-          <button
-            type="button"
-            className="atom-icon-btn"
-            title="Open Folder..."
-            onClick={onOpenFolderPrompt}
-          >
-            <FolderOpen size={13} />
-          </button>
-          <button
-            type="button"
-            className="atom-icon-btn"
-            title="Refresh Tree"
-            onClick={refreshTree}
-          >
-            <RefreshCw size={12} />
-          </button>
-        </div>
-      </div>
-
+    <aside className="atom-tree-view" tabIndex={0} aria-label="Project Tree View">
       <div className="atom-tree-scroll">
         {rootPath ? (
           <>
             <div
               className={`atom-tree-row root-row ${selectedPath === rootPath ? "selected" : ""}`}
-              style={{ paddingLeft: "8px" }}
               onClick={() => {
                 onSelectPath(rootPath);
                 toggleDir(rootPath);
@@ -382,15 +337,52 @@ export const TreeView: React.FC<TreeViewProps> = ({
               title={rootPath}
             >
               <span className={`atom-tree-chevron ${expandedDirs[rootPath] ? "open" : ""}`}>
-                <ChevronRight size={12} />
+                <Octicon name="chevron-right" size={11} />
               </span>
-              <FileIcon name={baseName(rootPath)} isDir isOpen={!!expandedDirs[rootPath]} />
+              <FileIcon name={baseName(rootPath)} isRoot isDir isOpen={!!expandedDirs[rootPath]} size={15} />
               <span className="atom-tree-name">{baseName(rootPath)}</span>
+              <div
+                className="atom-tree-header-actions"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className="atom-icon-btn"
+                  title="New File"
+                  onClick={() => startNewFile()}
+                >
+                  <Octicon name="file-add" size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="atom-icon-btn"
+                  title="New Folder"
+                  onClick={() => startNewDir()}
+                >
+                  <Octicon name="plus" size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="atom-icon-btn"
+                  title="Open Folder..."
+                  onClick={onOpenFolderPrompt}
+                >
+                  <Octicon name="file-directory" size={13} />
+                </button>
+                <button
+                  type="button"
+                  className="atom-icon-btn"
+                  title="Refresh Tree"
+                  onClick={refreshTree}
+                >
+                  <Octicon name="sync" size={13} />
+                </button>
+              </div>
             </div>
             {expandedDirs[rootPath] && renderEntries(rootPath, 1)}
           </>
         ) : (
-          <div style={{ padding: "16px", textAlign: "center", color: "var(--text-color-subtle)" }}>
+          <div style={{ padding: "18px 14px", textAlign: "center", color: "var(--text-color-subtle)" }}>
             <p style={{ margin: "0 0 10px 0" }}>No folder open</p>
             <button type="button" className="atom-btn single" onClick={onOpenFolderPrompt}>
               Open Project Folder

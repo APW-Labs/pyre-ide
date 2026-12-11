@@ -1,6 +1,6 @@
 import React from "react";
-import { Cpu, GitBranch, PanelBottom, PanelLeft, Play } from "lucide-react";
 import { CursorState, EditorTab, GitRepoInfo } from "../types/atom";
+import { Octicon } from "./Octicon";
 
 interface StatusBarProps {
   activeTab: EditorTab | null;
@@ -8,11 +8,13 @@ interface StatusBarProps {
   gitInfo: GitRepoInfo;
   treeOpen: boolean;
   bottomOpen: boolean;
+  autoSave: boolean;
   pythonPath: string;
   activePid: number | null;
   notification: string | null;
   onToggleTree: () => void;
   onToggleBottom: () => void;
+  onToggleAutoSave: () => void;
   onOpenGrammarSelector: () => void;
   onOpenEnvironments: () => void;
   onToggleLineEnding: () => void;
@@ -24,11 +26,13 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   gitInfo,
   treeOpen,
   bottomOpen,
+  autoSave,
   pythonPath,
   activePid,
   notification,
   onToggleTree,
   onToggleBottom,
+  onToggleAutoSave,
   onOpenGrammarSelector,
   onOpenEnvironments,
   onToggleLineEnding,
@@ -44,7 +48,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           title="Toggle Tree View (Ctrl+\)"
           onClick={onToggleTree}
         >
-          <PanelLeft size={12} color={treeOpen ? "var(--accent-color)" : undefined} />
+          <Octicon
+            name="list-unordered"
+            size={14}
+            color={treeOpen ? "var(--accent-only-text-color)" : undefined}
+          />
         </button>
 
         <button
@@ -53,7 +61,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           title="Toggle Bottom Dock (Ctrl+`)"
           onClick={onToggleBottom}
         >
-          <PanelBottom size={12} color={bottomOpen ? "var(--accent-color)" : undefined} />
+          <Octicon
+            name="terminal"
+            size={14}
+            color={bottomOpen ? "var(--accent-only-text-color)" : undefined}
+          />
         </button>
 
         {activeTab && (activeTab.kind === "file" || activeTab.kind === "untitled") && (
@@ -75,6 +87,20 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       <div className="atom-status-right">
         <button
           type="button"
+          className={`atom-status-item clickable ${autoSave ? "atom-status-autosave-on" : ""}`}
+          title="Click to toggle Auto Save"
+          onClick={onToggleAutoSave}
+        >
+          <Octicon
+            name={autoSave ? "verified" : "clock"}
+            size={12}
+            color={autoSave ? "var(--status-success)" : "var(--text-color-subtle)"}
+          />
+          <span>{autoSave ? "Auto Save: On" : "Auto Save: Off"}</span>
+        </button>
+
+        <button
+          type="button"
           className="atom-status-item clickable"
           title={`Active Python: ${pythonPath}`}
           onClick={onOpenEnvironments}
@@ -82,9 +108,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {activePid !== null ? (
             <span className="atom-status-running-dot" aria-hidden="true" />
           ) : (
-            <Play size={10} color="#73c991" />
+            <Octicon name="playback-play" size={12} color="var(--status-success)" />
           )}
-          <Cpu size={12} />
           <span>{activePid !== null ? `Running (${activePid})` : pythonLabel}</span>
         </button>
 
@@ -112,10 +137,13 @@ export const StatusBar: React.FC<StatusBarProps> = ({
 
         {gitInfo.is_repo && gitInfo.branch && (
           <span className="atom-status-item atom-status-branch" title="Git Branch">
-            <GitBranch size={12} />
+            <Octicon name="git-branch" size={14} />
             <span>{gitInfo.branch}</span>
             {gitInfo.changed_count > 0 && (
-              <span className="atom-status-dirty">+{gitInfo.changed_count}</span>
+              <span className="atom-status-dirty">
+                <Octicon name="diff-modified" size={13} />
+                {gitInfo.changed_count}
+              </span>
             )}
           </span>
         )}

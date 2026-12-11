@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Play, Square } from "lucide-react";
+import { Octicon } from "./Octicon";
 
 export interface MenuEntry {
   label?: string;
   shortcut?: string;
   disabled?: boolean;
+  checked?: boolean;
   separator?: boolean;
   action?: () => void;
 }
@@ -199,7 +200,12 @@ export const MenuBar: React.FC<MenuBarProps> = ({
                             item.action?.();
                           }}
                         >
-                          <span>{item.label}</span>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: "7px" }}>
+                            <span style={{ width: "13px", display: "inline-flex", justifyContent: "center" }}>
+                              {item.checked ? <Octicon name="check" size={12} /> : null}
+                            </span>
+                            <span>{item.label}</span>
+                          </span>
                           {item.shortcut && (
                             <span className="atom-menu-shortcut">{item.shortcut}</span>
                           )}
@@ -228,7 +234,7 @@ export const MenuBar: React.FC<MenuBarProps> = ({
             onClick={onStopPython}
             title="Stop running Python process"
           >
-            <Square size={10} fill="currentColor" />
+            <Octicon name="stop" size={11} />
             <span>Stop ({activePid})</span>
           </button>
         ) : (
@@ -242,7 +248,7 @@ export const MenuBar: React.FC<MenuBarProps> = ({
                 : "Run configured Python script (F5)"
             }
           >
-            <Play size={10} fill="currentColor" />
+            <Octicon name="playback-play" size={11} />
             <span>Run Python</span>
           </button>
         )}

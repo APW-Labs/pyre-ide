@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import {
+  AtomNotification,
+  AtomNotificationKind,
   BottomDockTab,
   CommandAction,
   CursorState,
@@ -22,9 +23,12 @@ import { TreeView } from "./components/TreeView";
 import { TabBar } from "./components/TabBar";
 import { CodeEditor, EditorSearchControl } from "./components/CodeEditor";
 import { WelcomeTab } from "./components/WelcomeTab";
-import { SettingsTab } from "./components/SettingsTab";
+import { SettingsSection, SettingsTab } from "./components/SettingsTab";
+import { AboutTab } from "./components/AboutTab";
 import { FindAndReplaceBar } from "./components/FindAndReplaceBar";
 import { BottomDock } from "./components/BottomDock";
+import { AtomNotifications } from "./components/AtomNotifications";
+import { Octicon } from "./components/Octicon";
 import {
   CommandPaletteModal,
   FuzzyFinderModal,
@@ -37,18 +41,30 @@ const SETTINGS_STORAGE_KEY = "pyre_atom_settings_v1";
 
 const DEFAULT_SETTINGS: EditorSettings = {
   uiTheme: "one-dark",
+  uiDensity: "default",
+  tabSizing: "even",
+  tabCloseButton: "right",
+  hideDockButtons: false,
   fontSize: 14,
   fontFamily:
     '"JetBrains Mono", "Fira Code", "Hack", "DejaVu Sans Mono", Menlo, Consolas, monospace',
+  fontLigatures: true,
   lineHeight: 1.55,
   tabLength: 4,
+  preferredLineLength: 80,
+  showWrapGuide: true,
   softWrap: false,
+  scrollPastEnd: true,
   showLineNumbers: true,
   showIndentGuide: true,
   showInvisibles: false,
   showHiddenFiles: true,
   showWelcomeOnStart: true,
   autoSave: false,
+  autoSaveDelayMs: 800,
+  enableRuntimeAutocomplete: true,
+  enableHoverDocs: true,
+  enableSyntaxDiagnostics: true,
 };
 
 function loadSettings(): EditorSettings {
@@ -230,17 +246,39 @@ export function App() {
   const [projectFiles, setProjectFiles] = useState<ProjectFileEntry[]>([]);
   const [grammarModalOpen, setGrammarModalOpen] = useState(false);
   const [openFolderModalOpen, setOpenFolderModalOpen] = useState(false);
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("core");
 
-  // Notifications
+  // Notifications (Status Bar + Atom Toast Stack)
   const [notification, setNotification] = useState<string | null>(null);
+  const [toasts, setToasts] = useState<AtomNotification[]>([]);
   const notifyTimeoutRef = useRef<number | null>(null);
 
-  const notify = useCallback((msg: string) => {
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const notify = useCallback((msg: string, kind?: AtomNotificationKind, detail?: string) => {
     setNotification(msg);
     if (notifyTimeoutRef.current) window.clearTimeout(notifyTimeoutRef.current);
     notifyTimeoutRef.current = window.setTimeout(() => {
       setNotification(null);
     }, 4000);
+
+    const inferredKind: AtomNotificationKind =
+      kind ||
+      (/fail|error|could not/i.test(msg)
+        ? "error"
+        : /saved|created|opened/i.test(msg)
+          ? "success"
+          : "info");
+    const toastId = nextId("notif");
+    setToasts((prev) => [
+      { id: toastId, kind: inferredKind, message: msg, detail, createdAt: Date.now() },
+      ...prev.slice(0, 4),
+    ]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== toastId));
+    }, 4500);
   }, []);
 
   // Python Engine state
@@ -359,7 +397,10 @@ export function App() {
   }, [findOpen, searchTerm, caseSensitive, useRegex, wholeWord, activeTab?.id, activeTab?.content]);
 
   const openSpecialTab = useCallback(
-    (kind: "welcome" | "settings", title: string) => {
+    (kind: "welcome" | "settings" | "about", title: string, section?: SettingsSection) => {
+      if (kind === "settings" && section) {
+        setSettingsSection(section);
+      }
       const existing = Object.values(tabs).find((t) => t.kind === kind);
       if (existing) {
         setPaneTree((tree) =>
@@ -503,12 +544,13 @@ export function App() {
   }, [tabs, activePane.id]);
 
   const saveTab = useCallback(
-    async (tabId: string) => {
+    async (tabId: string, silent = false) => {
       const tab = tabs[tabId];
       if (!tab || (tab.kind !== "file" && tab.kind !== "untitled")) return;
 
       let targetPath = tab.path;
       if (!targetPath) {
+        if (silent) return;
         const entered = window.prompt(
           "Save new file as (full path or relative to project):",
           rootPath ? `${rootPath}/${tab.title}` : tab.title
@@ -538,7 +580,9 @@ export function App() {
             grammar: detectGrammar(targetPath, newName),
           },
         }));
-        notify(`Saved ${newName}`);
+        if (!silent) {
+          notify(`Saved ${newName}`);
+        }
         refreshGit(rootPath);
       } catch (err) {
         notify(`Save failed: ${String(err)}`);
@@ -546,6 +590,63 @@ export function App() {
     },
     [tabs, rootPath, notify, refreshGit]
   );
+
+  const toggleAutoSave = useCallback(() => {
+    setSettings((prev) => {
+      const nextVal = !prev.autoSave;
+      const next = { ...prev, autoSave: nextVal };
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      notify(`Auto Save ${nextVal ? "enabled" : "disabled"}`, nextVal ? "success" : "info");
+      return next;
+    });
+  }, [notify]);
+
+  const resetSettings = useCallback(() => {
+    setSettings(DEFAULT_SETTINGS);
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(DEFAULT_SETTINGS));
+    } catch {
+      // ignore storage quota errors
+    }
+    notify("Restored default Atom settings", "info");
+  }, [notify]);
+
+  // Autosave on window blur + debounced idle save when enabled
+  useEffect(() => {
+    if (!settings.autoSave) return;
+
+    const saveAllDirtyFiles = () => {
+      Object.values(tabs).forEach((t) => {
+        if (t.dirty && t.kind === "file" && t.path) {
+          void saveTab(t.id, true);
+        }
+      });
+    };
+
+    const onWindowBlur = () => {
+      saveAllDirtyFiles();
+    };
+    window.addEventListener("blur", onWindowBlur);
+
+    let idleTimer: number | null = null;
+    if (settings.autoSaveDelayMs > 0) {
+      const hasDirtyFile = Object.values(tabs).some(
+        (t) => t.dirty && t.kind === "file" && Boolean(t.path)
+      );
+      if (hasDirtyFile) {
+        idleTimer = window.setTimeout(saveAllDirtyFiles, settings.autoSaveDelayMs);
+      }
+    }
+
+    return () => {
+      window.removeEventListener("blur", onWindowBlur);
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+    };
+  }, [settings.autoSave, settings.autoSaveDelayMs, tabs, saveTab]);
 
   const closeTab = useCallback(
     (paneId: string, tabId: string) => {
@@ -741,6 +842,12 @@ export function App() {
         },
       },
       {
+        id: "toggle-autosave",
+        category: "Core",
+        label: settings.autoSave ? "Disable Auto Save" : "Enable Auto Save",
+        run: toggleAutoSave,
+      },
+      {
         id: "close-tab",
         category: "Core",
         label: "Close Active Tab",
@@ -837,17 +944,29 @@ export function App() {
         run: () => updateSettings({ uiTheme: "one-light" }),
       },
       {
+        id: "theme-atom-light",
+        category: "Theme",
+        label: "Switch to Atom Light",
+        run: () => updateSettings({ uiTheme: "atom-light" }),
+      },
+      {
         id: "open-settings",
         category: "Settings View",
         label: "Open Settings",
         shortcut: "Ctrl+,",
-        run: () => openSpecialTab("settings", "Settings"),
+        run: () => openSpecialTab("settings", "Settings", "core"),
       },
       {
         id: "open-welcome",
         category: "Welcome",
         label: "Show Welcome Guide",
         run: () => openSpecialTab("welcome", "Welcome"),
+      },
+      {
+        id: "open-about",
+        category: "Application",
+        label: "About Pyre IDE",
+        run: () => openSpecialTab("about", "About"),
       },
       {
         id: "run-python",
@@ -879,11 +998,13 @@ export function App() {
       handleOpenFolderDialog,
       activeTab,
       saveTab,
+      toggleAutoSave,
       closeTab,
       activePane.id,
       splitPane,
       updateSettings,
       settings.softWrap,
+      settings.autoSave,
       openSpecialTab,
       runPython,
       stopPython,
@@ -975,6 +1096,11 @@ export function App() {
             disabled: !activeTab || (activeTab.kind !== "file" && activeTab.kind !== "untitled"),
             action: () => activeTab && saveTab(activeTab.id),
           },
+          {
+            label: "Auto Save",
+            checked: settings.autoSave,
+            action: toggleAutoSave,
+          },
           { separator: true },
           { label: "Settings", shortcut: "Ctrl+,", action: () => openSpecialTab("settings", "Settings") },
           { separator: true },
@@ -993,9 +1119,9 @@ export function App() {
           { label: "Find in Buffer", shortcut: "Ctrl+F", action: () => { setFindOpen(true); setFindShowReplace(false); } },
           { label: "Replace in Buffer", shortcut: "Ctrl+H", action: () => { setFindOpen(true); setFindShowReplace(true); } },
           { separator: true },
-          { label: "Toggle Soft Wrap", action: () => updateSettings({ softWrap: !settings.softWrap }) },
-          { label: "Toggle Line Numbers", action: () => updateSettings({ showLineNumbers: !settings.showLineNumbers }) },
-          { label: "Toggle Invisibles", action: () => updateSettings({ showInvisibles: !settings.showInvisibles }) },
+          { label: "Toggle Soft Wrap", checked: settings.softWrap, action: () => updateSettings({ softWrap: !settings.softWrap }) },
+          { label: "Toggle Line Numbers", checked: settings.showLineNumbers, action: () => updateSettings({ showLineNumbers: !settings.showLineNumbers }) },
+          { label: "Toggle Invisibles", checked: settings.showInvisibles, action: () => updateSettings({ showInvisibles: !settings.showInvisibles }) },
         ],
       },
       {
@@ -1080,11 +1206,11 @@ export function App() {
         label: "Help",
         items: [
           { label: "Welcome Guide", action: () => openSpecialTab("welcome", "Welcome") },
-          { label: "Keybindings", action: () => openSpecialTab("settings", "Settings") },
+          { label: "Keybindings", action: () => openSpecialTab("settings", "Settings", "keybindings") },
           { separator: true },
           {
-            label: "About Pyre IDE (Atom UI)",
-            action: () => notify("Pyre IDE · Atom One Dark UI powered by Rust + Tauri + CodeMirror 6"),
+            label: "About Pyre IDE",
+            action: () => openSpecialTab("about", "About"),
           },
         ],
       },
@@ -1195,7 +1321,17 @@ export function App() {
           paneId={node.id}
           tabs={paneTabs}
           activeTabId={node.activeTabId}
+          isFocusedPane={isFocusedPane}
           onSelectTab={(pid, tid) => {
+            if (settings.autoSave) {
+              const prevLeaf = findLeaf(paneTree, pid);
+              if (prevLeaf?.activeTabId && prevLeaf.activeTabId !== tid) {
+                const prevTab = tabs[prevLeaf.activeTabId];
+                if (prevTab?.dirty && prevTab.kind === "file" && prevTab.path) {
+                  void saveTab(prevTab.id, true);
+                }
+              }
+            }
             setActivePaneId(pid);
             setPaneTree((tree) =>
               updateLeaf(tree, pid, (l) => ({ ...l, activeTabId: tid }))
@@ -1282,7 +1418,8 @@ export function App() {
               onNewFile={createNewFileTab}
               onOpenFuzzyFinder={openFuzzyFinder}
               onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-              onOpenSettings={() => openSpecialTab("settings", "Settings")}
+              onOpenSettings={() => openSpecialTab("settings", "Settings", "core")}
+              onOpenThemes={() => openSpecialTab("settings", "Settings", "themes")}
               onOpenPythonConsole={() => {
                 setBottomOpen(true);
                 setBottomTab("console");
@@ -1292,14 +1429,27 @@ export function App() {
             <SettingsTab
               settings={settings}
               interpreters={interpreters}
+              initialSection={settingsSection}
               onUpdateSettings={updateSettings}
+              onResetSettings={resetSettings}
               onRescanInterpreters={fetchInterpreters}
+            />
+          ) : paneActiveTab.kind === "about" ? (
+            <AboutTab
+              onCopyText={(label, value) => {
+                navigator.clipboard?.writeText(value);
+                notify(`Copied ${label}: ${value}`, "info");
+              }}
+              onOpenWelcome={() => openSpecialTab("welcome", "Welcome")}
+              onOpenSettings={() => openSpecialTab("settings", "Settings", "core")}
             />
           ) : (
             <CodeEditor
               tab={paneActiveTab}
               settings={settings}
               isActivePane={isFocusedPane}
+              pythonPath={pythonPath}
+              projectRoot={rootPath}
               searchTerm={searchTerm}
               replaceTerm={replaceTerm}
               caseSensitive={caseSensitive}
@@ -1307,6 +1457,11 @@ export function App() {
               wholeWord={wholeWord}
               searchOpen={findOpen}
               onFocusPane={() => setActivePaneId(node.id)}
+              onBlurEditor={(tid) => {
+                if (settings.autoSave) {
+                  void saveTab(tid, true);
+                }
+              }}
               onChangeContent={(tabId, nextContent) => {
                 setTabs((prev) => {
                   const current = prev[tabId];
@@ -1339,7 +1494,14 @@ export function App() {
   const projectName = rootPath ? rootPath.split("/").pop() || rootPath : "No Project";
 
   return (
-    <div className="atom-app-shell" data-atom-theme={settings.uiTheme}>
+    <div
+      className="atom-app-shell"
+      data-atom-theme={settings.uiTheme}
+      data-atom-density={settings.uiDensity}
+      data-atom-tab-sizing={settings.tabSizing}
+      data-atom-tab-close={settings.tabCloseButton}
+      data-atom-dock-buttons={settings.hideDockButtons ? "hidden" : "visible"}
+    >
       <MenuBar
         menus={topMenus}
         projectTitle={
@@ -1375,15 +1537,19 @@ export function App() {
           )}
 
           <div className="atom-workspace-center">
-            {/* Atom-style edge dock toggle pill for Left Tree View */}
-            <button
-              type="button"
-              className="atom-dock-toggle-pill left"
-              title={treeOpen ? "Collapse Tree View (Ctrl+\\)" : "Expand Tree View (Ctrl+\\)"}
-              onClick={() => setTreeOpen((v) => !v)}
-            >
-              {treeOpen ? <ChevronLeft size={11} /> : <ChevronRight size={11} />}
-            </button>
+            {/* Signature Atom half-circle edge dock toggle button for Left Tree View */}
+            <div className="atom-dock-toggle-button left">
+              <button
+                type="button"
+                className="atom-dock-toggle-button-inner left"
+                title={treeOpen ? "Collapse Tree View (Ctrl+\\)" : "Expand Tree View (Ctrl+\\)"}
+                onClick={() => setTreeOpen((v) => !v)}
+              >
+                <span className="atom-dock-toggle-icon">
+                  <Octicon name={treeOpen ? "chevron-left" : "chevron-right"} size={14} />
+                </span>
+              </button>
+            </div>
 
             <div className="atom-pane-container">{renderPaneNode(paneTree)}</div>
 
@@ -1408,16 +1574,20 @@ export function App() {
               onClose={() => setFindOpen(false)}
             />
 
-            {/* Atom-style edge dock toggle pill for Bottom Dock */}
+            {/* Signature Atom half-circle edge dock toggle button for Bottom Dock */}
             {!bottomOpen && (
-              <button
-                type="button"
-                className="atom-dock-toggle-pill bottom"
-                title="Open Bottom Dock (Ctrl+`)"
-                onClick={() => setBottomOpen(true)}
-              >
-                <ChevronUp size={11} />
-              </button>
+              <div className="atom-dock-toggle-button bottom">
+                <button
+                  type="button"
+                  className="atom-dock-toggle-button-inner bottom"
+                  title="Open Bottom Dock (Ctrl+`)"
+                  onClick={() => setBottomOpen(true)}
+                >
+                  <span className="atom-dock-toggle-icon">
+                    <Octicon name="chevron-up" size={14} />
+                  </span>
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -1457,11 +1627,13 @@ export function App() {
         gitInfo={gitInfo}
         treeOpen={treeOpen}
         bottomOpen={bottomOpen}
+        autoSave={settings.autoSave}
         pythonPath={pythonPath}
         activePid={activePid}
         notification={notification}
         onToggleTree={() => setTreeOpen((v) => !v)}
         onToggleBottom={() => setBottomOpen((v) => !v)}
+        onToggleAutoSave={toggleAutoSave}
         onOpenGrammarSelector={() => setGrammarModalOpen(true)}
         onOpenEnvironments={() => {
           setBottomOpen(true);
@@ -1477,6 +1649,12 @@ export function App() {
             },
           }));
         }}
+      />
+
+      <AtomNotifications
+        notifications={toasts}
+        onDismiss={dismissToast}
+        onDismissAll={() => setToasts([])}
       />
 
       <CommandPaletteModal

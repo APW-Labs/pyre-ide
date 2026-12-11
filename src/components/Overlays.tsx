@@ -1,6 +1,53 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CommandAction, ProjectFileEntry } from "../types/atom";
 import { FileIcon } from "./FileIcon";
+import { Octicon } from "./Octicon";
+
+function renderHighlightedMatch(text: string, query: string): React.ReactNode {
+  const q = query.trim().toLowerCase();
+  if (!q) return text;
+
+  const terms = q.split(/\s+/).filter(Boolean);
+  const lower = text.toLowerCase();
+  const matched = new Array<boolean>(text.length).fill(false);
+
+  for (const term of terms) {
+    let idx = lower.indexOf(term);
+    if (idx >= 0) {
+      for (let i = idx; i < idx + term.length; i++) matched[i] = true;
+    } else {
+      // fuzzy character fallback
+      let pos = 0;
+      for (const ch of term) {
+        const found = lower.indexOf(ch, pos);
+        if (found >= 0) {
+          matched[found] = true;
+          pos = found + 1;
+        }
+      }
+    }
+  }
+
+  const parts: React.ReactNode[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const isMatch = matched[i];
+    let j = i + 1;
+    while (j < text.length && matched[j] === isMatch) j++;
+    const slice = text.slice(i, j);
+    parts.push(
+      isMatch ? (
+        <span key={i} className="atom-character-match">
+          {slice}
+        </span>
+      ) : (
+        <React.Fragment key={i}>{slice}</React.Fragment>
+      )
+    );
+    i = j;
+  }
+  return parts;
+}
 
 interface CommandPaletteModalProps {
   open: boolean;
@@ -43,7 +90,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   return (
     <div className="atom-overlay-backdrop" onClick={onClose}>
-      <div className="atom-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="atom-modal command-palette" onClick={(e) => e.stopPropagation()}>
         <div className="atom-modal-header">
           <input
             ref={inputRef}
@@ -70,7 +117,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         </div>
         <div className="atom-select-list">
           {filtered.length === 0 ? (
-            <div style={{ padding: "14px", color: "var(--text-color-subtle)" }}>
+            <div style={{ padding: "12px 14px", color: "var(--text-color-subtle)" }}>
               No matching commands found
             </div>
           ) : (
@@ -87,9 +134,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   <span style={{ color: "var(--text-color-subtle)", marginRight: "6px" }}>
                     {cmd.category}:
                   </span>
-                  {cmd.label}
+                  {renderHighlightedMatch(cmd.label, query)}
                 </div>
-                {cmd.shortcut && <span className="atom-kbd">{cmd.shortcut}</span>}
+                {cmd.shortcut && <span className="atom-key-binding">{cmd.shortcut}</span>}
               </div>
             ))
           )}
@@ -144,7 +191,7 @@ export const FuzzyFinderModal: React.FC<FuzzyFinderModalProps> = ({
 
   return (
     <div className="atom-overlay-backdrop" onClick={onClose}>
-      <div className="atom-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="atom-modal fuzzy-finder" onClick={(e) => e.stopPropagation()}>
         <div className="atom-modal-header">
           <input
             ref={inputRef}
@@ -170,24 +217,28 @@ export const FuzzyFinderModal: React.FC<FuzzyFinderModalProps> = ({
         </div>
         <div className="atom-select-list">
           {filtered.length === 0 ? (
-            <div style={{ padding: "14px", color: "var(--text-color-subtle)" }}>
+            <div style={{ padding: "12px 14px", color: "var(--text-color-subtle)" }}>
               No matching files in project
             </div>
           ) : (
             filtered.map((f, idx) => (
               <div
                 key={f.path}
-                className={`atom-select-item ${idx === selectedIdx ? "selected" : ""}`}
+                className={`atom-select-item two-lines ${idx === selectedIdx ? "selected" : ""}`}
                 onClick={() => {
                   onSelectFile(f.path);
                   onClose();
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-                  <FileIcon name={f.name} size={14} />
-                  <div>
-                    <div className="atom-select-primary">{f.name}</div>
-                    <div className="atom-select-secondary">{f.relative_path}</div>
+                  <FileIcon name={f.name} size={15} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="atom-select-primary">
+                      {renderHighlightedMatch(f.name, query)}
+                    </div>
+                    <div className="atom-select-secondary">
+                      {renderHighlightedMatch(f.relative_path, query)}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -249,22 +300,28 @@ export const GrammarSelectorModal: React.FC<GrammarSelectorModalProps> = ({
             }}
           />
         </div>
-        <div className="atom-select-list">
-          {filtered.map((g) => (
-            <div
-              key={g}
-              className={`atom-select-item ${g === currentGrammar ? "selected" : ""}`}
-              onClick={() => {
-                onSelectGrammar(g);
-                onClose();
-              }}
-            >
-              <span className="atom-select-primary">{g}</span>
-              {g === currentGrammar && (
-                <span className="atom-select-secondary">Current</span>
-              )}
-            </div>
-          ))}
+        <div className="atom-select-list mark-active">
+          {filtered.map((g) => {
+            const isActive = g === currentGrammar;
+            return (
+              <div
+                key={g}
+                className={`atom-select-item ${isActive ? "selected active" : ""}`}
+                onClick={() => {
+                  onSelectGrammar(g);
+                  onClose();
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{ width: "14px", display: "inline-flex", justifyContent: "center" }}>
+                    {isActive && <Octicon name="check" size={14} color="var(--status-success)" />}
+                  </span>
+                  <span className="atom-select-primary">{g}</span>
+                </div>
+                {isActive && <span className="atom-select-secondary">Current</span>}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

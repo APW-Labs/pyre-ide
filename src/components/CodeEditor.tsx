@@ -30,7 +30,9 @@ import {
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { createAtomAutocompletion, completionKeymap } from "../editor/atomAutocomplete";
 import { createIndentGuidesExtension } from "../editor/indentGuides";
+import { createWrapGuideExtension } from "../editor/wrapGuide";
 import { createAtomEditorTheme, getLanguageExtension } from "../editor/atomTheme";
+import { PythonIntelContext } from "../editor/pythonIntel";
 import { CursorState, EditorSettings, EditorTab } from "../types/atom";
 
 export interface EditorSearchControl {
@@ -45,6 +47,8 @@ interface CodeEditorProps {
   tab: EditorTab;
   settings: EditorSettings;
   isActivePane: boolean;
+  pythonPath: string;
+  projectRoot: string;
   searchTerm: string;
   replaceTerm: string;
   caseSensitive: boolean;
@@ -52,6 +56,7 @@ interface CodeEditorProps {
   wholeWord: boolean;
   searchOpen: boolean;
   onFocusPane: () => void;
+  onBlurEditor?: (tabId: string) => void;
   onChangeContent: (tabId: string, nextContent: string) => void;
   onCursorChange: (cursor: CursorState) => void;
   onSave: (tabId: string) => void;
@@ -62,6 +67,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   tab,
   settings,
   isActivePane,
+  pythonPath,
+  projectRoot,
   searchTerm,
   replaceTerm,
   caseSensitive,
@@ -69,6 +76,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   wholeWord,
   searchOpen,
   onFocusPane,
+  onBlurEditor,
   onChangeContent,
   onCursorChange,
   onSave,
@@ -85,11 +93,35 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     onCursorChange,
     onSave,
     onFocusPane,
+    onBlurEditor,
   });
-  callbacksRef.current = { onChangeContent, onCursorChange, onSave, onFocusPane };
+  callbacksRef.current = {
+    onChangeContent,
+    onCursorChange,
+    onSave,
+    onFocusPane,
+    onBlurEditor,
+  };
 
   const activeTabIdRef = useRef(tab.id);
   activeTabIdRef.current = tab.id;
+
+  const intelContextRef = useRef<PythonIntelContext>({
+    pythonPath,
+    filePath: tab.path,
+    projectRoot,
+    enableRuntimeAutocomplete: settings.enableRuntimeAutocomplete,
+    enableHoverDocs: settings.enableHoverDocs,
+    enableSyntaxDiagnostics: settings.enableSyntaxDiagnostics,
+  });
+  intelContextRef.current = {
+    pythonPath,
+    filePath: tab.path,
+    projectRoot,
+    enableRuntimeAutocomplete: settings.enableRuntimeAutocomplete,
+    enableHoverDocs: settings.enableHoverDocs,
+    enableSyntaxDiagnostics: settings.enableSyntaxDiagnostics,
+  };
 
   const buildOptionsExtensions = (s: EditorSettings) => {
     const exts = [
@@ -107,6 +139,9 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     }
     if (s.showIndentGuide) {
       exts.push(createIndentGuidesExtension(s.tabLength));
+    }
+    if (s.showWrapGuide) {
+      exts.push(createWrapGuideExtension(s.preferredLineLength));
     }
     return exts;
   };
@@ -132,9 +167,10 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         foldGutter({
           markerDOM: (open) => {
             const el = document.createElement("span");
-            el.className = `cm-atom-fold-marker ${open ? "open" : "closed"}`;
+            el.className = `cm-atom-fold-marker atom-octicon ${open ? "open" : "closed"}`;
             el.setAttribute("aria-hidden", "true");
-            el.innerHTML = `<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M4.2 2.8L7.8 6L4.2 9.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+            // Atom text-editor.less: chevron-down (\f0a3) when open, chevron-right (\f078) when folded
+            el.textContent = open ? "\uf0a3" : "\uf078";
             return el;
           },
         }),
@@ -159,10 +195,16 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             settings.uiTheme,
             settings.fontSize,
             settings.fontFamily,
-            settings.lineHeight
+            settings.lineHeight,
+            {
+              scrollPastEnd: settings.scrollPastEnd,
+              fontLigatures: settings.fontLigatures,
+            }
           )
         ),
-        langCompartment.current.of(getLanguageExtension(tab.grammar)),
+        langCompartment.current.of(
+          getLanguageExtension(tab.grammar, () => intelContextRef.current)
+        ),
         optionsCompartment.current.of(buildOptionsExtensions(settings)),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
@@ -183,8 +225,12 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
               selectionLines,
             });
           }
-          if (update.focusChanged && update.view.hasFocus) {
-            callbacksRef.current.onFocusPane();
+          if (update.focusChanged) {
+            if (update.view.hasFocus) {
+              callbacksRef.current.onFocusPane();
+            } else {
+              callbacksRef.current.onBlurEditor?.(activeTabIdRef.current);
+            }
           }
         }),
       ],
@@ -249,7 +295,11 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             settings.uiTheme,
             settings.fontSize,
             settings.fontFamily,
-            settings.lineHeight
+            settings.lineHeight,
+            {
+              scrollPastEnd: settings.scrollPastEnd,
+              fontLigatures: settings.fontLigatures,
+            }
           )
         ),
         optionsCompartment.current.reconfigure(buildOptionsExtensions(settings)),
@@ -259,9 +309,13 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     settings.uiTheme,
     settings.fontSize,
     settings.fontFamily,
+    settings.fontLigatures,
     settings.lineHeight,
     settings.tabLength,
+    settings.preferredLineLength,
+    settings.showWrapGuide,
     settings.softWrap,
+    settings.scrollPastEnd,
     settings.showLineNumbers,
     settings.showIndentGuide,
     settings.showInvisibles,
@@ -272,7 +326,9 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     const view = viewRef.current;
     if (!view) return;
     view.dispatch({
-      effects: langCompartment.current.reconfigure(getLanguageExtension(tab.grammar)),
+      effects: langCompartment.current.reconfigure(
+        getLanguageExtension(tab.grammar, () => intelContextRef.current)
+      ),
     });
   }, [tab.grammar]);
 

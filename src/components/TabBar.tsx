@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { Columns, Rows, X } from "lucide-react";
 import { EditorTab } from "../types/atom";
 import { FileIcon } from "./FileIcon";
+import { Octicon } from "./Octicon";
 
 interface TabBarProps {
   paneId: string;
   tabs: EditorTab[];
   activeTabId: string | null;
+  isFocusedPane?: boolean;
   onSelectTab: (paneId: string, tabId: string) => void;
   onMakePermanent: (tabId: string) => void;
   onCloseTab: (paneId: string, tabId: string) => void;
@@ -20,6 +21,7 @@ export const TabBar: React.FC<TabBarProps> = ({
   paneId,
   tabs,
   activeTabId,
+  isFocusedPane = true,
   onSelectTab,
   onMakePermanent,
   onCloseTab,
@@ -38,7 +40,10 @@ export const TabBar: React.FC<TabBarProps> = ({
 
   return (
     <>
-      <ul className="atom-tab-bar" role="tablist">
+      <ul
+        className={`atom-tab-bar ${isFocusedPane ? "pane-focused" : ""}`}
+        role="tablist"
+      >
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
           return (
@@ -46,9 +51,10 @@ export const TabBar: React.FC<TabBarProps> = ({
               key={tab.id}
               role="tab"
               aria-selected={isActive}
-              className={`atom-tab ${isActive ? "active" : ""} ${tab.dirty ? "modified" : ""} ${
-                tab.pending ? "pending" : ""
-              }`}
+              data-type={tab.kind}
+              className={`atom-tab ${isActive ? "active" : ""} ${
+                tab.dirty ? "modified" : ""
+              } ${tab.pending ? "pending" : ""}`}
               title={tab.path || tab.title}
               onClick={() => onSelectTab(paneId, tab.id)}
               onDoubleClick={() => {
@@ -65,8 +71,10 @@ export const TabBar: React.FC<TabBarProps> = ({
                 setMenu({ x: e.clientX, y: e.clientY, tab });
               }}
             >
-              <FileIcon name={tab.title} kind={tab.kind} size={13} />
-              <span className="atom-tab-title">{tab.title}</span>
+              <div className="atom-tab-title-wrap">
+                <FileIcon name={tab.title} kind={tab.kind} size={14} />
+                <span className="atom-tab-title">{tab.title}</span>
+              </div>
               <button
                 type="button"
                 className="atom-tab-close"
@@ -76,9 +84,13 @@ export const TabBar: React.FC<TabBarProps> = ({
                   onCloseTab(paneId, tab.id);
                 }}
               >
-                {tab.dirty && <span className="atom-tab-modified-dot" />}
-                <span className="atom-tab-x">
-                  <X size={12} />
+                {tab.dirty && (
+                  <span className="atom-tab-modified-dot" aria-hidden="true">
+                    <Octicon name="primitive-dot" size={12} />
+                  </span>
+                )}
+                <span className="atom-tab-x" aria-hidden="true">
+                  <Octicon name="x" size={13} />
                 </span>
               </button>
             </li>
@@ -92,7 +104,7 @@ export const TabBar: React.FC<TabBarProps> = ({
             title="Split Right"
             onClick={() => onSplitPane(paneId, "horizontal")}
           >
-            <Columns size={13} />
+            <Octicon name="split" size={13} />
           </button>
           <button
             type="button"
@@ -100,7 +112,11 @@ export const TabBar: React.FC<TabBarProps> = ({
             title="Split Down"
             onClick={() => onSplitPane(paneId, "vertical")}
           >
-            <Rows size={13} />
+            <Octicon
+              name="split"
+              size={13}
+              style={{ transform: "rotate(90deg)" }}
+            />
           </button>
         </div>
       </ul>
