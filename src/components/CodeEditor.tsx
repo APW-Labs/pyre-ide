@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Compartment, EditorState } from "@codemirror/state";
 import {
   EditorView,
@@ -10,7 +10,14 @@ import {
   lineNumbers,
   rectangularSelection,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  selectAll,
+  toggleComment,
+} from "@codemirror/commands";
 import {
   bracketMatching,
   foldGutter,
@@ -32,8 +39,13 @@ import { createAtomAutocompletion, completionKeymap } from "../editor/atomAutoco
 import { createIndentGuidesExtension } from "../editor/indentGuides";
 import { createWrapGuideExtension } from "../editor/wrapGuide";
 import { createAtomEditorTheme, getLanguageExtension } from "../editor/atomTheme";
-import { PythonIntelContext } from "../editor/pythonIntel";
-import { CursorState, EditorSettings, EditorTab } from "../types/atom";
+import { PythonIntelContext, queryPythonRuntime } from "../editor/pythonIntel";
+import {
+  CursorState,
+  EditorSettings,
+  EditorTab,
+  PythonLocationItem,
+} from "../types/atom";
 
 export interface EditorSearchControl {
   findNext: () => void;
@@ -61,6 +73,28 @@ interface CodeEditorProps {
   onCursorChange: (cursor: CursorState) => void;
   onSave: (tabId: string) => void;
   onRegisterSearchControl?: (ctrl: EditorSearchControl | null) => void;
+  onGotoLocations?: (
+    kind: "definition" | "declaration" | "implementation" | "references",
+    symbol: string,
+    locations: PythonLocationItem[]
+  ) => void;
+  onOpenCommandPalette?: () => void;
+  onOpenFind?: () => void;
+  onSplitPane?: (direction: "horizontal" | "vertical") => void;
+  onNotify?: (msg: string, kind?: "info" | "success" | "warning" | "error") => void;
+}
+
+interface EditorContextMenuState {
+  x: number;
+  y: number;
+  hasSelection: boolean;
+  wordAtCursor: string;
+}
+
+function extractWordAt(view: EditorView, pos: number): string {
+  const wordRange = view.state.wordAt(pos);
+  if (!wordRange) return "";
+  return view.state.sliceDoc(wordRange.from, wordRange.to).trim();
 }
 
 export const CodeEditor: React.FC<CodeEditorProps> = ({
@@ -81,9 +115,15 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   onCursorChange,
   onSave,
   onRegisterSearchControl,
+  onGotoLocations,
+  onOpenCommandPalette,
+  onOpenFind,
+  onSplitPane,
+  onNotify,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const [contextMenu, setContextMenu] = useState<EditorContextMenuState | null>(null);
   const themeCompartment = useRef(new Compartment());
   const langCompartment = useRef(new Compartment());
   const optionsCompartment = useRef(new Compartment());
@@ -94,6 +134,11 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     onSave,
     onFocusPane,
     onBlurEditor,
+    onGotoLocations,
+    onOpenCommandPalette,
+    onOpenFind,
+    onSplitPane,
+    onNotify,
   });
   callbacksRef.current = {
     onChangeContent,
@@ -101,6 +146,11 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     onSave,
     onFocusPane,
     onBlurEditor,
+    onGotoLocations,
+    onOpenCommandPalette,
+    onOpenFind,
+    onSplitPane,
+    onNotify,
   };
 
   const activeTabIdRef = useRef(tab.id);
@@ -146,6 +196,81 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     return exts;
   };
 
+  const runGoto = async (
+    kind: "definition" | "declaration" | "implementation" | "references"
+  ) => {
+    const view = viewRef.current;
+    if (!view) return;
+    const sel = view.state.selection.main;
+    const head = sel.head;
+    const lineInfo = view.state.doc.lineAt(head);
+    const lineNum = lineInfo.number;
+    const colNum = head - lineInfo.from;
+    const symbol = extractWordAt(view, head);
+
+    if (!symbol) {
+      callbacksRef.current.onNotify?.("Place cursor on a symbol first.", "warning");
+      return;
+    }
+
+    if (tab.grammar === "Python") {
+      try {
+        const res = await queryPythonRuntime(
+          intelContextRef.current,
+          view.state.doc.toString(),
+          lineNum,
+          colNum,
+          "goto",
+          kind
+        );
+        callbacksRef.current.onGotoLocations?.(kind, symbol, res?.locations || []);
+        return;
+      } catch (err) {
+        callbacksRef.current.onNotify?.(`Symbol lookup failed: ${String(err)}`, "error");
+        return;
+      }
+    }
+
+    // Fallback in-buffer search for non-Python grammars
+    const text = view.state.doc.toString();
+    const escaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(`\\b${escaped}\\b`, "g");
+    const lines = text.split("\n");
+    const found: PythonLocationItem[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      regex.lastIndex = 0;
+      const m = regex.exec(lines[i]);
+      if (m) {
+        found.push({
+          file_path: tab.path || tab.title,
+          relative_path: tab.title,
+          line: i + 1,
+          col: m.index,
+          kind: kind === "references" ? "reference" : kind,
+          preview: lines[i].trim(),
+        });
+        if (kind !== "references" && found.length >= 1) break;
+      }
+    }
+    callbacksRef.current.onGotoLocations?.(kind, symbol, found);
+  };
+
+  const runGotoRef = useRef(runGoto);
+  runGotoRef.current = runGoto;
+
+  useEffect(() => {
+    const closeMenu = () => setContextMenu(null);
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+    window.addEventListener("click", closeMenu);
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      window.removeEventListener("click", closeMenu);
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, []);
+
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -154,6 +279,20 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         key: "Mod-s",
         run: () => {
           callbacksRef.current.onSave(activeTabIdRef.current);
+          return true;
+        },
+      },
+      {
+        key: "F12",
+        run: () => {
+          void runGotoRef.current("definition");
+          return true;
+        },
+      },
+      {
+        key: "Shift-F12",
+        run: () => {
+          void runGotoRef.current("references");
           return true;
         },
       },
@@ -324,7 +463,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     settings.showInvisibles,
   ]);
 
-  // Update syntax grammar dynamically
+  // Update syntax grammar or diagnostics toggle dynamically
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
@@ -333,7 +472,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         getLanguageExtension(tab.grammar, () => intelContextRef.current)
       ),
     });
-  }, [tab.grammar]);
+  }, [tab.grammar, settings.enableSyntaxDiagnostics]);
 
   // Sync Find & Replace query with CodeMirror search extension
   useEffect(() => {
@@ -413,11 +552,277 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     );
   }
 
+  const handleContextMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onFocusPane();
+    const view = viewRef.current;
+    if (!view) return;
+
+    const pos = view.posAtCoords({ x: e.clientX, y: e.clientY });
+    let sel = view.state.selection.main;
+    if (pos !== null && (pos < sel.from || pos > sel.to)) {
+      view.dispatch({ selection: { anchor: pos } });
+      sel = view.state.selection.main;
+    }
+
+    const menuWidth = 235;
+    const menuHeight = 400;
+    const x = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
+    const y = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
+
+    setContextMenu({
+      x: Math.max(8, x),
+      y: Math.max(8, y),
+      hasSelection: !sel.empty,
+      wordAtCursor: extractWordAt(view, sel.head),
+    });
+  };
+
+  const handleCut = async () => {
+    const view = viewRef.current;
+    setContextMenu(null);
+    if (!view) return;
+    const sel = view.state.selection.main;
+    if (sel.empty) return;
+    const text = view.state.sliceDoc(sel.from, sel.to);
+    await navigator.clipboard?.writeText(text).catch(() => {});
+    view.dispatch({ changes: { from: sel.from, to: sel.to, insert: "" } });
+    view.focus();
+  };
+
+  const handleCopy = async () => {
+    const view = viewRef.current;
+    setContextMenu(null);
+    if (!view) return;
+    const sel = view.state.selection.main;
+    const text = sel.empty
+      ? view.state.doc.lineAt(sel.head).text
+      : view.state.sliceDoc(sel.from, sel.to);
+    await navigator.clipboard?.writeText(text).catch(() => {});
+    view.focus();
+  };
+
+  const handlePaste = async () => {
+    const view = viewRef.current;
+    setContextMenu(null);
+    if (!view) return;
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text !== undefined) {
+        const sel = view.state.selection.main;
+        view.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: text },
+          selection: { anchor: sel.from + text.length },
+        });
+      }
+    } catch (err) {
+      onNotify?.(`Clipboard read blocked: ${String(err)}`, "warning");
+    }
+    view.focus();
+  };
+
+  const handleShowDocs = async () => {
+    const view = viewRef.current;
+    setContextMenu(null);
+    if (!view) return;
+    const sel = view.state.selection.main;
+    const lineInfo = view.state.doc.lineAt(sel.head);
+    const res = await queryPythonRuntime(
+      intelContextRef.current,
+      view.state.doc.toString(),
+      lineInfo.number,
+      sel.head - lineInfo.from,
+      "hover"
+    );
+    if (res?.hover?.doc) {
+      const firstLine = res.hover.doc.split("\n")[0];
+      onNotify?.(`${res.hover.signature || res.hover.name}: ${firstLine}`, "info");
+    } else if (res?.hover?.signature) {
+      onNotify?.(res.hover.signature, "info");
+    } else {
+      onNotify?.("No documentation found at cursor.", "info");
+    }
+    view.focus();
+  };
+
   return (
-    <div
-      ref={containerRef}
-      style={{ flex: 1, minHeight: 0, width: "100%", overflow: "hidden" }}
-      onMouseDown={onFocusPane}
-    />
+    <>
+      <div
+        ref={containerRef}
+        style={{ flex: 1, minHeight: 0, width: "100%", overflow: "hidden" }}
+        onMouseDown={onFocusPane}
+        onContextMenu={handleContextMenu}
+      />
+
+      {contextMenu && (
+        <div
+          className="atom-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y, minWidth: "225px" }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="atom-menu-option"
+            disabled={!contextMenu.hasSelection}
+            onClick={handleCut}
+          >
+            <span>Cut</span>
+            <span className="atom-menu-shortcut">Ctrl+X</span>
+          </button>
+          <button
+            type="button"
+            className="atom-menu-option"
+            onClick={handleCopy}
+          >
+            <span>{contextMenu.hasSelection ? "Copy" : "Copy Line"}</span>
+            <span className="atom-menu-shortcut">Ctrl+C</span>
+          </button>
+          <button
+            type="button"
+            className="atom-menu-option"
+            onClick={handlePaste}
+          >
+            <span>Paste</span>
+            <span className="atom-menu-shortcut">Ctrl+V</span>
+          </button>
+          <button
+            type="button"
+            className="atom-menu-option"
+            onClick={() => {
+              setContextMenu(null);
+              if (viewRef.current) {
+                selectAll(viewRef.current);
+                viewRef.current.focus();
+              }
+            }}
+          >
+            <span>Select All</span>
+            <span className="atom-menu-shortcut">Ctrl+A</span>
+          </button>
+
+          <div className="atom-menu-separator" />
+
+          <button
+            type="button"
+            className="atom-menu-option"
+            disabled={!contextMenu.wordAtCursor}
+            onClick={() => {
+              setContextMenu(null);
+              void runGoto("definition");
+            }}
+          >
+            <span>Go to Definition</span>
+            <span className="atom-menu-shortcut">F12</span>
+          </button>
+          <button
+            type="button"
+            className="atom-menu-option"
+            disabled={!contextMenu.wordAtCursor}
+            onClick={() => {
+              setContextMenu(null);
+              void runGoto("declaration");
+            }}
+          >
+            <span>Go to Declaration</span>
+          </button>
+          <button
+            type="button"
+            className="atom-menu-option"
+            disabled={!contextMenu.wordAtCursor}
+            onClick={() => {
+              setContextMenu(null);
+              void runGoto("implementation");
+            }}
+          >
+            <span>Go to Implementation</span>
+          </button>
+          <button
+            type="button"
+            className="atom-menu-option"
+            disabled={!contextMenu.wordAtCursor}
+            onClick={() => {
+              setContextMenu(null);
+              void runGoto("references");
+            }}
+          >
+            <span>Find All References</span>
+            <span className="atom-menu-shortcut">Shift+F12</span>
+          </button>
+          {tab.grammar === "Python" && (
+            <button
+              type="button"
+              className="atom-menu-option"
+              disabled={!contextMenu.wordAtCursor}
+              onClick={handleShowDocs}
+            >
+              <span>Show Documentation</span>
+            </button>
+          )}
+
+          <div className="atom-menu-separator" />
+
+          <button
+            type="button"
+            className="atom-menu-option"
+            onClick={() => {
+              setContextMenu(null);
+              if (viewRef.current) {
+                toggleComment(viewRef.current);
+                viewRef.current.focus();
+              }
+            }}
+          >
+            <span>Toggle Comment</span>
+            <span className="atom-menu-shortcut">Ctrl+/</span>
+          </button>
+          <button
+            type="button"
+            className="atom-menu-option"
+            onClick={() => {
+              setContextMenu(null);
+              onOpenFind?.();
+            }}
+          >
+            <span>Find in Buffer</span>
+            <span className="atom-menu-shortcut">Ctrl+F</span>
+          </button>
+          <button
+            type="button"
+            className="atom-menu-option"
+            onClick={() => {
+              setContextMenu(null);
+              onOpenCommandPalette?.();
+            }}
+          >
+            <span>Command Palette...</span>
+            <span className="atom-menu-shortcut">Ctrl+Shift+P</span>
+          </button>
+
+          <div className="atom-menu-separator" />
+
+          <button
+            type="button"
+            className="atom-menu-option"
+            onClick={() => {
+              setContextMenu(null);
+              onSplitPane?.("horizontal");
+            }}
+          >
+            <span>Split Right</span>
+          </button>
+          <button
+            type="button"
+            className="atom-menu-option"
+            onClick={() => {
+              setContextMenu(null);
+              onSplitPane?.("vertical");
+            }}
+          >
+            <span>Split Down</span>
+          </button>
+        </div>
+      )}
+    </>
   );
 };
