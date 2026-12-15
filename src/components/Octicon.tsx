@@ -79,6 +79,7 @@ export const OCTICON_GLYPHS = {
   heart: "\u2665",
   history: "\uf07e",
   home: "\uf08d",
+  hubot: "\uf09d",
   info: "\uf059",
   keyboard: "\uf00d",
   "light-bulb": "\uf000",
