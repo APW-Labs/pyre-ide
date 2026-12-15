@@ -11,6 +11,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
+mod agent;
 mod lang_engine;
 mod projects;
 mod python_env;
@@ -308,7 +309,10 @@ pub fn run() {
             projects::get_ide_workspace_state,
             projects::record_opened_project,
             projects::remove_recent_project,
-            projects::create_pyre_project
+            projects::create_pyre_project,
+            agent::config::agent_load_config,
+            agent::config::agent_save_config,
+            agent::config::agent_set_key
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

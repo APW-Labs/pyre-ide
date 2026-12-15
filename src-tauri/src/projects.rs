@@ -21,7 +21,7 @@ pub struct IdeWorkspaceState {
     pub recent_projects: Vec<RecentProjectEntry>,
 }
 
-fn home_directory() -> PathBuf {
+pub(crate) fn home_directory() -> PathBuf {
     if let Some(h) = std::env::var_os("HOME") {
         return PathBuf::from(h);
     }
