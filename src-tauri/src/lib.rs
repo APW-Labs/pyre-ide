@@ -293,6 +293,7 @@ pub fn run() {
             workspace::search_in_project,
             workspace::get_git_status,
             workspace::pick_folder_dialog,
+            workspace::pick_save_path,
             lang_engine::analyze_python_runtime,
             python_env::discover_python_interpreters,
             python_env::create_venv_advanced,

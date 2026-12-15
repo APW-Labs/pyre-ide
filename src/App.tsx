@@ -717,14 +717,12 @@ export function App() {
       let targetPath = tab.path;
       if (!targetPath) {
         if (silent) return;
-        const entered = window.prompt(
-          "Save new file as (full path or relative to project):",
-          rootPath ? `${rootPath}/${tab.title}` : tab.title
-        );
-        if (!entered || !entered.trim()) return;
-        targetPath = entered.trim().startsWith("/")
-          ? entered.trim()
-          : `${rootPath}/${entered.trim()}`;
+        const picked = await invoke<string | null>("pick_save_path", {
+          fileName: tab.title,
+          directory: rootPath || null,
+        });
+        if (!picked) return;
+        targetPath = picked;
       }
 
       try {
@@ -732,7 +730,7 @@ export function App() {
           filePath: targetPath,
           content: tab.content,
         });
-        const newName = targetPath.split("/").pop() || targetPath;
+        const newName = targetPath.split(/[\\/]/).pop() || targetPath;
         setTabs((prev) => ({
           ...prev,
           [tabId]: {
@@ -894,8 +892,8 @@ export function App() {
       if (picked) {
         await switchProject(picked);
         notify(`Opened project: ${picked}`, "success");
-        return;
       }
+      return;
     } catch {
       // fallback to modal
     }

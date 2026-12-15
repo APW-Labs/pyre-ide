@@ -491,35 +491,26 @@ pub async fn get_git_status(root_path: String) -> Result<GitRepoInfo, String> {
 
 #[tauri::command]
 pub async fn pick_folder_dialog() -> Result<Option<String>, String> {
-    if let Ok(out) = command("zenity")
-        .args(["--file-selection", "--directory", "--title=Open Folder"])
-        .output()
+    Ok(rfd::AsyncFileDialog::new()
+        .set_title("Open Folder")
+        .pick_folder()
         .await
-    {
-        if out.status.success() {
-            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !path.is_empty() {
-                return Ok(Some(path));
-            }
-        }
-        return Ok(None);
-    }
+        .map(|f| f.path().to_string_lossy().to_string()))
+}
 
-    if let Ok(out) = command("kdialog")
-        .args(["--getexistingdirectory", "."])
-        .output()
+#[tauri::command]
+pub async fn pick_save_path(
+    file_name: String,
+    directory: Option<String>,
+) -> Result<Option<String>, String> {
+    let mut dialog = rfd::AsyncFileDialog::new().set_file_name(&file_name);
+    if let Some(dir) = directory.filter(|d| Path::new(d).is_dir()) {
+        dialog = dialog.set_directory(dir);
+    }
+    Ok(dialog
+        .save_file()
         .await
-    {
-        if out.status.success() {
-            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            if !path.is_empty() {
-                return Ok(Some(path));
-            }
-        }
-        return Ok(None);
-    }
-
-    Ok(None)
+        .map(|f| f.path().to_string_lossy().to_string()))
 }
 
 #[cfg(test)]

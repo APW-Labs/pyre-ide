@@ -237,12 +237,25 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
 
             <div className="atom-form-field">
               <label className="atom-control-title">Location (Projects Root)</label>
-              <input
-                className="atom-input"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder={workspaceState.projects_root}
-              />
+              <div style={{ display: "flex", gap: "8px" }}>
+                <input
+                  className="atom-input"
+                  style={{ flex: 1 }}
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder={workspaceState.projects_root}
+                />
+                <button
+                  type="button"
+                  className="atom-btn"
+                  onClick={async () => {
+                    const picked = await invoke<string | null>("pick_folder_dialog").catch(() => null);
+                    if (picked) setLocation(picked);
+                  }}
+                >
+                  Browse...
+                </button>
+              </div>
               <div className="atom-control-sub">
                 Will create: <code>{`${location || workspaceState.projects_root}/${projectName || "..."}`}</code>
               </div>
