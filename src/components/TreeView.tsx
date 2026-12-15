@@ -13,7 +13,8 @@ interface TreeViewProps {
   onOpenFile: (path: string, permanent?: boolean) => void;
   onOpenFolderPrompt: () => void;
   onRefreshGit: () => void;
-  onNotify: (msg: string) => void;
+  onPathMoved?: (oldPath: string, newPath: string, isDir: boolean) => void;
+  onNotify: (msg: string, kind?: "info" | "success" | "warning" | "error") => void;
 }
 
 interface ContextMenuState {
@@ -54,6 +55,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
   onOpenFile,
   onOpenFolderPrompt,
   onRefreshGit,
+  onPathMoved,
   onNotify,
 }) => {
   const [expandedDirs, setExpandedDirs] = useState<Record<string, boolean>>({});
@@ -61,6 +63,8 @@ export const TreeView: React.FC<TreeViewProps> = ({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [inlineEdit, setInlineEdit] = useState<InlineEditMode | null>(null);
   const [inlineValue, setInlineValue] = useState("");
+  const [draggedItem, setDraggedItem] = useState<{ path: string; isDir: boolean } | null>(null);
+  const [dropTargetDir, setDropTargetDir] = useState<string | null>(null);
 
   const loadDirectory = useCallback(
     async (dirPath: string) => {
@@ -161,6 +165,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
           const newPath = joinPath(parent, trimmed);
           await invoke("rename_path", { oldPath: inlineEdit.targetPath, newPath });
           await loadDirectory(parent);
+          onPathMoved?.(inlineEdit.targetPath, newPath, inlineEdit.targetPath in dirChildren);
           onRefreshGit();
         }
       }
@@ -183,6 +188,62 @@ export const TreeView: React.FC<TreeViewProps> = ({
       onNotify(String(err));
     }
   };
+
+  const canDropInto = useCallback(
+    (sourcePath: string, targetDir: string) => {
+      if (!sourcePath || !targetDir) return false;
+      if (sourcePath === targetDir) return false;
+      if (parentDir(sourcePath) === targetDir) return false;
+      const normalizedSrc = sourcePath.replace(/\/+$/, "");
+      if (targetDir === normalizedSrc || targetDir.startsWith(`${normalizedSrc}/`)) {
+        return false;
+      }
+      return true;
+    },
+    []
+  );
+
+  const handleDropIntoDir = useCallback(
+    async (e: React.DragEvent, targetDir: string) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setDropTargetDir(null);
+
+      let source = draggedItem;
+      if (!source) {
+        const raw = e.dataTransfer.getData("application/x-pyre-path");
+        if (raw) {
+          try {
+            source = JSON.parse(raw) as { path: string; isDir: boolean };
+          } catch {
+            // ignore
+          }
+        }
+      }
+      setDraggedItem(null);
+
+      if (!source || !canDropInto(source.path, targetDir)) {
+        return;
+      }
+
+      const name = baseName(source.path);
+      const oldParent = parentDir(source.path);
+      const newPath = joinPath(targetDir, name);
+
+      try {
+        await invoke("rename_path", { oldPath: source.path, newPath });
+        await Promise.all([loadDirectory(oldParent), loadDirectory(targetDir)]);
+        setExpandedDirs((prev) => ({ ...prev, [targetDir]: true }));
+        onSelectPath(newPath);
+        onPathMoved?.(source.path, newPath, source.isDir);
+        onRefreshGit();
+        onNotify(`Moved ${name} to ${baseName(targetDir)}/`, "success");
+      } catch (err) {
+        onNotify(`Failed to move ${name}: ${String(err)}`, "error");
+      }
+    },
+    [draggedItem, canDropInto, loadDirectory, onSelectPath, onPathMoved, onRefreshGit, onNotify]
+  );
 
   const renderInlineCreateRow = (dirPath: string, depth: number) => {
     if (
@@ -247,12 +308,50 @@ export const TreeView: React.FC<TreeViewProps> = ({
 
           const isRenaming =
             inlineEdit?.kind === "rename" && inlineEdit.targetPath === entry.path;
+          const isDropTarget = entry.is_dir && dropTargetDir === entry.path;
+          const isDragging = draggedItem?.path === entry.path;
 
           return (
             <React.Fragment key={entry.path}>
               <div
-                className={`atom-tree-row ${isSelected ? "selected" : ""} ${statusClass}`}
+                draggable={!isRenaming}
+                className={`atom-tree-row ${isSelected ? "selected" : ""} ${statusClass} ${
+                  isDropTarget ? "drag-over" : ""
+                } ${isDragging ? "dragging" : ""}`}
                 style={{ paddingLeft: `${depth * 14 + 8}px` }}
+                onDragStart={(e) => {
+                  const payload = { path: entry.path, isDir: entry.is_dir };
+                  setDraggedItem(payload);
+                  e.dataTransfer.effectAllowed = "copyMove";
+                  e.dataTransfer.setData("application/x-pyre-path", JSON.stringify(payload));
+                  e.dataTransfer.setData("text/plain", entry.path);
+                }}
+                onDragEnd={() => {
+                  setDraggedItem(null);
+                  setDropTargetDir(null);
+                }}
+                onDragOver={(e) => {
+                  const targetDir = entry.is_dir ? entry.path : parentDir(entry.path);
+                  const srcPath = draggedItem?.path;
+                  if (srcPath && canDropInto(srcPath, targetDir)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dropTargetDir !== targetDir) {
+                      setDropTargetDir(targetDir);
+                    }
+                  }
+                }}
+                onDragLeave={(e) => {
+                  e.stopPropagation();
+                  if (dropTargetDir === entry.path) {
+                    setDropTargetDir(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  const targetDir = entry.is_dir ? entry.path : parentDir(entry.path);
+                  void handleDropIntoDir(e, targetDir);
+                }}
                 onClick={() => {
                   onSelectPath(entry.path);
                   if (entry.is_dir) {
@@ -315,11 +414,37 @@ export const TreeView: React.FC<TreeViewProps> = ({
 
   return (
     <aside className="atom-tree-view" tabIndex={0} aria-label="Project Tree View">
-      <div className="atom-tree-scroll">
+      <div
+        className="atom-tree-scroll"
+        onDragOver={(e) => {
+          if (rootPath && draggedItem && canDropInto(draggedItem.path, rootPath)) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            if (dropTargetDir !== rootPath) setDropTargetDir(rootPath);
+          }
+        }}
+        onDrop={(e) => {
+          if (rootPath) void handleDropIntoDir(e, rootPath);
+        }}
+      >
         {rootPath ? (
           <>
             <div
-              className={`atom-tree-row root-row ${selectedPath === rootPath ? "selected" : ""}`}
+              className={`atom-tree-row root-row ${selectedPath === rootPath ? "selected" : ""} ${
+                dropTargetDir === rootPath ? "drag-over" : ""
+              }`}
+              onDragOver={(e) => {
+                if (draggedItem && canDropInto(draggedItem.path, rootPath)) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.dataTransfer.dropEffect = "move";
+                  if (dropTargetDir !== rootPath) setDropTargetDir(rootPath);
+                }
+              }}
+              onDragLeave={() => {
+                if (dropTargetDir === rootPath) setDropTargetDir(null);
+              }}
+              onDrop={(e) => void handleDropIntoDir(e, rootPath)}
               onClick={() => {
                 onSelectPath(rootPath);
                 toggleDir(rootPath);
