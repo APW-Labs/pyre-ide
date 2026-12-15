@@ -1,11 +1,53 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { BottomDockTab, InterpreterMetadata, ProjectSearchMatch } from "../types/atom";
+import { listen } from "@tauri-apps/api/event";
+import {
+  BottomDockTab,
+  InterpreterMetadata,
+  ProjectSearchMatch,
+  PythonLocationItem,
+} from "../types/atom";
 import { Octicon } from "./Octicon";
+import { AtomSelect } from "./AtomSelect";
 
 export interface ConsoleLogItem {
   kind: "stdout" | "stderr" | "stdin" | "info" | "exit";
   text: string;
+}
+
+interface TerminalOutputEvent {
+  session_id: number;
+  data: string;
+}
+
+interface TerminalExitEvent {
+  session_id: number;
+  exit_code: number | null;
+}
+
+function cleanTerminalChunk(raw: string): string {
+  // Strip OSC sequences (window title etc.) and CSI ANSI escape codes cleanly
+  return raw
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
+    .replace(/\x1b[@-Z\\-_]/g, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "");
+}
+
+function appendTerminalOutput(prev: string, chunk: string): string {
+  let buf = prev;
+  for (let i = 0; i < chunk.length; i++) {
+    const ch = chunk[i];
+    if (ch === "\x08" || ch === "\x7f") {
+      if (buf.length > 0 && !buf.endsWith("\n")) {
+        buf = buf.slice(0, -1);
+      }
+    } else if (ch !== "\x07") {
+      buf += ch;
+    }
+  }
+  return buf.length > 40000 ? buf.slice(-30000) : buf;
 }
 
 interface BottomDockProps {
@@ -19,6 +61,8 @@ interface BottomDockProps {
   scriptPath: string;
   interpreters: InterpreterMetadata[];
   loadingInterpreters: boolean;
+  references: PythonLocationItem[];
+  referencesTitle: string;
   onChangeTab: (tab: BottomDockTab) => void;
   onClose: () => void;
   onChangePythonPath: (v: string) => void;
@@ -28,8 +72,9 @@ interface BottomDockProps {
   onSendInput: (input: string) => void;
   onClearLogs: () => void;
   onRescanInterpreters: () => void;
+  onOpenPipManager: () => void;
   onOpenSearchMatch: (filePath: string, lineNumber: number) => void;
-  onNotify: (msg: string) => void;
+  onNotify: (msg: string, kind?: "info" | "success" | "warning" | "error") => void;
 }
 
 export const BottomDock: React.FC<BottomDockProps> = ({
@@ -43,6 +88,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   scriptPath,
   interpreters,
   loadingInterpreters,
+  references,
+  referencesTitle,
   onChangeTab,
   onClose,
   onChangePythonPath,
@@ -52,25 +99,87 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onSendInput,
   onClearLogs,
   onRescanInterpreters,
+  onOpenPipManager,
   onOpenSearchMatch,
   onNotify,
 }) => {
   const logsEndRef = useRef<HTMLDivElement | null>(null);
   const stdinInputRef = useRef<HTMLInputElement | null>(null);
+  const termEndRef = useRef<HTMLDivElement | null>(null);
+  const termScreenRef = useRef<HTMLDivElement | null>(null);
+
   const [stdinValue, setStdinValue] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCaseSensitive, setSearchCaseSensitive] = useState(false);
   const [searching, setSearching] = useState(false);
   const [matches, setMatches] = useState<ProjectSearchMatch[]>([]);
 
+  // Venv state
   const [venvName, setVenvName] = useState(".venv");
+  const [basePython, setBasePython] = useState("python3");
   const [creatingVenv, setCreatingVenv] = useState(false);
+
+  // Terminal state
+  const [termSessionId, setTermSessionId] = useState<number | null>(null);
+  const [termOutput, setTermOutput] = useState<string>("");
+  const [termCommand, setTermCommand] = useState("");
+  const termSessionRef = useRef<number | null>(null);
+  termSessionRef.current = termSessionId;
 
   useEffect(() => {
     if (open && activeTab === "console") {
       logsEndRef.current?.scrollIntoView({ behavior: "auto" });
     }
   }, [logs, open, activeTab]);
+
+  useEffect(() => {
+    if (open && activeTab === "terminal") {
+      termEndRef.current?.scrollIntoView({ behavior: "auto" });
+    }
+  }, [termOutput, open, activeTab]);
+
+  const startTerminal = useCallback(async () => {
+    if (termSessionRef.current !== null) {
+      await invoke("stop_terminal_session", { sessionId: termSessionRef.current }).catch(() => {});
+    }
+    setTermOutput("");
+    try {
+      const sid = await invoke<number>("start_terminal_session", {
+        cwd: rootPath || null,
+        pythonPath: pythonPath || null,
+      });
+      setTermSessionId(sid);
+    } catch (err) {
+      setTermOutput(`[Failed to start shell: ${String(err)}]\n`);
+    }
+  }, [rootPath, pythonPath]);
+
+  // Auto-start terminal when user switches to Terminal tab for the first time
+  useEffect(() => {
+    if (open && activeTab === "terminal" && termSessionId === null) {
+      startTerminal();
+    }
+  }, [open, activeTab, termSessionId, startTerminal]);
+
+  // Listen to terminal output/exit
+  useEffect(() => {
+    const u1 = listen<TerminalOutputEvent>("terminal-output", (ev) => {
+      if (ev.payload.session_id !== termSessionRef.current) return;
+      const cleaned = cleanTerminalChunk(ev.payload.data);
+      if (cleaned) {
+        setTermOutput((prev) => appendTerminalOutput(prev, cleaned));
+      }
+    });
+    const u2 = listen<TerminalExitEvent>("terminal-exit", (ev) => {
+      if (ev.payload.session_id !== termSessionRef.current) return;
+      setTermSessionId(null);
+      setTermOutput((prev) => `${prev}\n[Shell exited with code ${ev.payload.exit_code ?? 0}]\n`);
+    });
+    return () => {
+      u1.then((fn) => fn());
+      u2.then((fn) => fn());
+    };
+  }, []);
 
   if (!open) return null;
 
@@ -79,6 +188,68 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     onSendInput(stdinValue);
     setStdinValue("");
     stdinInputRef.current?.focus();
+  };
+
+  const sendRawToTerminal = async (data: string) => {
+    if (termSessionId === null) return;
+    try {
+      await invoke("write_terminal_input", { sessionId: termSessionId, input: data });
+    } catch {
+      // ignore closed terminal errors
+    }
+  };
+
+  const submitTermCommand = async () => {
+    if (termSessionId === null) {
+      await startTerminal();
+      return;
+    }
+    const cmd = termCommand;
+    setTermCommand("");
+    await sendRawToTerminal(`${cmd}\n`);
+  };
+
+  const handleTerminalKeyDown = async (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (termSessionId === null) return;
+    if (e.ctrlKey && e.key.toLowerCase() === "c") {
+      e.preventDefault();
+      await sendRawToTerminal("\x03");
+    } else if (e.ctrlKey && e.key.toLowerCase() === "d") {
+      e.preventDefault();
+      await sendRawToTerminal("\x04");
+    } else if (e.ctrlKey && e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      setTermOutput("");
+      await sendRawToTerminal("\x0c");
+    } else if (e.ctrlKey && e.key.toLowerCase() === "v") {
+      e.preventDefault();
+      const text = await navigator.clipboard?.readText().catch(() => "");
+      if (text) await sendRawToTerminal(text);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      await sendRawToTerminal("\r");
+    } else if (e.key === "Backspace") {
+      e.preventDefault();
+      await sendRawToTerminal("\x7f");
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      await sendRawToTerminal("\t");
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      await sendRawToTerminal("\x1b[A");
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      await sendRawToTerminal("\x1b[B");
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      await sendRawToTerminal("\x1b[C");
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      await sendRawToTerminal("\x1b[D");
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      await sendRawToTerminal(e.key);
+    }
   };
 
   const runProjectSearch = async () => {
@@ -96,7 +267,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       });
       setMatches(res);
     } catch (err) {
-      onNotify(`Project search failed: ${String(err)}`);
+      onNotify(`Project search failed: ${String(err)}`, "error");
     } finally {
       setSearching(false);
     }
@@ -106,16 +277,45 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     if (!rootPath || !venvName.trim()) return;
     setCreatingVenv(true);
     try {
-      await invoke("create_venv_command", {
-        projectPath: rootPath,
-        venvName: venvName.trim(),
-      });
-      onNotify(`Created virtual environment "${venvName.trim()}"`);
+      const meta = await invoke<{ venv_path: string; python_executable: string }>(
+        "create_venv_advanced",
+        {
+          projectPath: rootPath,
+          venvName: venvName.trim(),
+          basePython: basePython || null,
+        }
+      );
+      onNotify(`Created virtual environment "${venvName.trim()}"`, "success");
+      if (meta.python_executable) {
+        onChangePythonPath(meta.python_executable);
+      }
       onRescanInterpreters();
     } catch (err) {
-      onNotify(`Failed to create venv: ${String(err)}`);
+      onNotify(`Failed to create venv: ${String(err)}`, "error");
     } finally {
       setCreatingVenv(false);
+    }
+  };
+
+  const handleDeleteVenv = async (interp: InterpreterMetadata) => {
+    if (!rootPath || !interp.prefix) return;
+    const ok = window.confirm(
+      `Delete virtual environment "${interp.name}" at ${interp.prefix}?`
+    );
+    if (!ok) return;
+    try {
+      await invoke("delete_venv_command", {
+        projectPath: rootPath,
+        venvPrefix: interp.prefix,
+      });
+      onNotify(`Deleted virtual environment "${interp.name}"`, "info");
+      if (pythonPath === interp.executable) {
+        const fallback = interpreters.find((i) => i.executable !== interp.executable);
+        if (fallback) onChangePythonPath(fallback.executable);
+      }
+      onRescanInterpreters();
+    } catch (err) {
+      onNotify(`Delete failed: ${String(err)}`, "error");
     }
   };
 
@@ -128,8 +328,16 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             className={`atom-dock-tab ${activeTab === "console" ? "active" : ""}`}
             onClick={() => onChangeTab("console")}
           >
-            <Octicon name="terminal" size={13} />
+            <Octicon name="playback-play" size={12} />
             <span>Python Console</span>
+          </button>
+          <button
+            type="button"
+            className={`atom-dock-tab ${activeTab === "terminal" ? "active" : ""}`}
+            onClick={() => onChangeTab("terminal")}
+          >
+            <Octicon name="terminal" size={13} />
+            <span>Terminal</span>
           </button>
           <button
             type="button"
@@ -141,11 +349,19 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           </button>
           <button
             type="button"
+            className={`atom-dock-tab ${activeTab === "references" ? "active" : ""}`}
+            onClick={() => onChangeTab("references")}
+          >
+            <Octicon name="link" size={13} />
+            <span>References ({references.length})</span>
+          </button>
+          <button
+            type="button"
             className={`atom-dock-tab ${activeTab === "environments" ? "active" : ""}`}
             onClick={() => onChangeTab("environments")}
           >
             <Octicon name="server" size={13} />
-            <span>Python Environments ({interpreters.length})</span>
+            <span>Python &amp; Venv ({interpreters.length})</span>
           </button>
         </div>
 
@@ -266,6 +482,88 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           </>
         )}
 
+        {activeTab === "terminal" && (
+          <>
+            <div className="atom-console-toolbar">
+              <span className="atom-sdk-badge ok">
+                {termSessionId !== null ? `bash (session #${termSessionId})` : "stopped"}
+              </span>
+              <span
+                className="atom-select-secondary"
+                style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              >
+                {rootPath || "~"}
+              </span>
+              <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "6px" }}>
+                <button
+                  type="button"
+                  className="atom-btn sm"
+                  onClick={() => sendRawToTerminal("\x03")}
+                  disabled={termSessionId === null}
+                  title="Send Interrupt (Ctrl+C)"
+                >
+                  Ctrl+C
+                </button>
+                <button
+                  type="button"
+                  className="atom-btn sm"
+                  onClick={startTerminal}
+                >
+                  <Octicon name="sync" size={12} />
+                  <span>Restart Shell</span>
+                </button>
+                <button
+                  type="button"
+                  className="atom-icon-btn"
+                  title="Clear Terminal"
+                  onClick={() => setTermOutput("")}
+                >
+                  <Octicon name="trashcan" size={13} />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={termScreenRef}
+              tabIndex={0}
+              className="atom-terminal-screen"
+              onKeyDown={handleTerminalKeyDown}
+              onClick={() => termScreenRef.current?.focus()}
+            >
+              <pre className="atom-terminal-pre">
+                {termOutput || "Starting interactive shell..."}
+              </pre>
+              <div ref={termEndRef} />
+            </div>
+
+            <div className="atom-console-input-bar active">
+              <span className="atom-console-prompt-badge" aria-hidden="true">
+                <span>$</span>
+              </span>
+              <input
+                type="text"
+                className="atom-console-stdin-input"
+                placeholder="Type a shell command (or click terminal pane to type interactively)..."
+                value={termCommand}
+                onChange={(e) => setTermCommand(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    submitTermCommand();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="atom-btn sm primary"
+                onClick={submitTermCommand}
+              >
+                Execute
+              </button>
+            </div>
+          </>
+        )}
+
         {activeTab === "search" && (
           <>
             <div className="atom-console-toolbar">
@@ -326,23 +624,86 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           </>
         )}
 
-        {activeTab === "environments" && (
+        {activeTab === "references" && (
           <>
             <div className="atom-console-toolbar">
+              <span className="atom-control-title" style={{ fontSize: "12px" }}>
+                {referencesTitle || "Symbol Locations"}
+              </span>
+              <span className="atom-select-secondary">
+                ({references.length} match{references.length === 1 ? "" : "es"})
+              </span>
+            </div>
+            <div className="atom-console-output" style={{ padding: "4px 0" }}>
+              {references.length === 0 ? (
+                <div style={{ padding: "8px 12px", color: "var(--text-color-subtle)" }}>
+                  Right-click or two-finger tap a symbol in Python and choose Go to Implementation
+                  or Find All References.
+                </div>
+              ) : (
+                references.map((loc, idx) => (
+                  <div
+                    key={`${loc.file_path}:${loc.line}:${loc.col}:${idx}`}
+                    className="atom-select-item"
+                    style={{ padding: "6px 12px" }}
+                    onClick={() => onOpenSearchMatch(loc.file_path, loc.line)}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <span className="atom-sdk-badge venv" style={{ marginRight: "8px" }}>
+                        {loc.kind}
+                      </span>
+                      <span style={{ color: "var(--accent-only-text-color)", marginRight: "8px" }}>
+                        {loc.relative_path}:{loc.line}
+                      </span>
+                      <span style={{ color: "var(--text-color)" }}>{loc.preview}</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+
+        {activeTab === "environments" && (
+          <>
+            <div className="atom-console-toolbar" style={{ flexWrap: "wrap" }}>
               <button
                 type="button"
-                className="atom-btn sm single"
+                className="atom-btn sm"
                 onClick={onRescanInterpreters}
                 disabled={loadingInterpreters}
               >
                 <Octicon name="sync" size={12} />
-                <span>{loadingInterpreters ? "Scanning..." : "Re-scan Interpreters"}</span>
+                <span>{loadingInterpreters ? "Scanning..." : "Re-scan"}</span>
+              </button>
+              <button
+                type="button"
+                className="atom-btn sm primary"
+                onClick={onOpenPipManager}
+              >
+                <Octicon name="package" size={12} />
+                <span>Open Pip Manager</span>
               </button>
               <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "6px" }}>
+                <AtomSelect
+                  size="sm"
+                  ariaLabel="Base Python interpreter for new venv"
+                  value={basePython}
+                  onChange={(val) => setBasePython(String(val))}
+                  options={[
+                    { value: "python3", label: "Base: python3" },
+                    ...interpreters
+                      .filter((i) => !i.is_project_local)
+                      .map((i) => ({
+                        value: i.executable,
+                        label: `Base: Python ${i.version} (${i.name})`,
+                      })),
+                  ]}
+                />
                 <input
                   className="atom-input sm"
-                  style={{ width: "130px" }}
-                  placeholder="Venv name (.venv)"
+                  style={{ width: "110px" }}
+                  placeholder=".venv"
                   value={venvName}
                   onChange={(e) => setVenvName(e.target.value)}
                 />
@@ -357,41 +718,70 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 </button>
               </div>
             </div>
-            <div className="atom-console-output" style={{ padding: "6px 10px" }}>
+            <div className="atom-console-output" style={{ padding: "8px 10px" }}>
               {interpreters.length === 0 ? (
                 <div style={{ color: "var(--text-color-subtle)" }}>
                   No Python interpreters detected yet.
                 </div>
               ) : (
-                interpreters.map((interp, idx) => {
-                  const exe = interp.executable || interp.path || "";
-                  const isActive = exe && exe === pythonPath;
-                  return (
-                    <div
-                      key={idx}
-                      className={`atom-select-item ${isActive ? "selected" : ""}`}
-                      style={{ padding: "6px 10px" }}
-                      onClick={() => {
-                        if (exe) {
-                          onChangePythonPath(exe);
-                          onNotify(`Active interpreter set to ${exe}`);
-                        }
-                      }}
-                    >
-                      <div>
-                        <div className="atom-select-primary">{exe || JSON.stringify(interp)}</div>
-                        <div className="atom-select-secondary">
-                          {interp.version || "Python"} · {interp.environment_type || "System"}
+                <div className="atom-env-list">
+                  {interpreters.map((interp, idx) => {
+                    const exe = interp.executable || interp.path || "";
+                    const isActive = exe && exe === pythonPath;
+                    return (
+                      <div
+                        key={exe || idx}
+                        className={`atom-env-card ${isActive ? "active" : ""}`}
+                        onClick={() => {
+                          if (exe) {
+                            onChangePythonPath(exe);
+                            onNotify(`Active interpreter set to ${interp.name} (${exe})`, "info");
+                          }
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}>
+                            <span className="atom-select-primary" style={{ fontWeight: 600 }}>
+                              {interp.name || "Python"}
+                            </span>
+                            <span className={`atom-sdk-badge ${interp.is_project_local ? "venv" : "ok"}`}>
+                              {interp.environment_type}
+                            </span>
+                            <span className="atom-sdk-badge">Python {interp.version}</span>
+                            {interp.has_pip && <span className="atom-sdk-badge">pip</span>}
+                            {isActive && <span className="atom-sdk-badge ok">Active</span>}
+                          </div>
+                          <div className="atom-select-secondary" style={{ marginTop: "3px" }}>
+                            {exe}
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }} onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="atom-btn sm"
+                            onClick={() => {
+                              onChangePythonPath(exe);
+                              onOpenPipManager();
+                            }}
+                          >
+                            Packages
+                          </button>
+                          {interp.is_project_local && interp.prefix && (
+                            <button
+                              type="button"
+                              className="atom-btn sm danger"
+                              title="Delete project virtual environment"
+                              onClick={() => handleDeleteVenv(interp)}
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </div>
-                      {isActive && (
-                        <span style={{ color: "var(--status-success)", fontSize: "11px" }}>
-                          Active
-                        </span>
-                      )}
-                    </div>
-                  );
-                })
+                    );
+                  })}
+                </div>
               )}
             </div>
           </>
