@@ -1964,6 +1964,11 @@ export function App() {
             <AgentPanel
               rootPath={rootPath}
               width={agentWidth}
+              editorContext={
+                activeTab?.kind === "file" && activeTab.path
+                  ? { path: activeTab.path, line: cursor.line, selection: null }
+                  : null
+              }
               onClose={() => setAgentOpen(false)}
               onOpenFile={(p, line) => void openFile(p, true, line)}
               onFileChanged={(p) => void reloadChangedFile(p)}
