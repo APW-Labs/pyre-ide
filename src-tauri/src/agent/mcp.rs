@@ -21,7 +21,7 @@ struct Client {
     next_id: AtomicU64,
     tools: Vec<ToolSpec>,
     originals: HashMap<String, String>,
-    _child: Child,
+    _child: Mutex<Child>,
 }
 
 static CLIENTS: LazyLock<AsyncMutex<HashMap<String, Arc<Client>>>> = LazyLock::new(Default::default);
@@ -140,7 +140,7 @@ async fn start(server: &McpServer) -> Result<Client, String> {
         next_id: AtomicU64::new(1),
         tools: Vec::new(),
         originals: HashMap::new(),
-        _child: child,
+        _child: Mutex::new(child),
     };
     let with_stderr = |e: String| {
         let tail = lock(&stderr_tail).trim().to_string();
