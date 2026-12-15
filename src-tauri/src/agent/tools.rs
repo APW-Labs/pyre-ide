@@ -36,8 +36,29 @@ pub fn shell_name() -> &'static str {
     if cfg!(windows) { "PowerShell" } else { "sh" }
 }
 
-pub fn specs(permissions: &Permissions) -> Vec<ToolSpec> {
+pub fn specs(permissions: &Permissions, plan_mode: bool) -> Vec<ToolSpec> {
     let all = vec![
+        ToolSpec {
+            name: "update_plan",
+            description: "Create or update the task checklist shown to the user. Send the full list every time. Use it for any task with 3+ steps; keep exactly one item in_progress while working and mark items completed as soon as they are done.",
+            schema: json!({
+                "type": "object",
+                "properties": {
+                    "todos": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "content": { "type": "string" },
+                                "status": { "type": "string", "enum": ["pending", "in_progress", "completed"] }
+                            },
+                            "required": ["content", "status"]
+                        }
+                    }
+                },
+                "required": ["todos"]
+            }),
+        },
         ToolSpec {
             name: "read_file",
             description: "Read a text file from the project. Returns numbered lines. Use offset/limit for large files.",
@@ -126,7 +147,10 @@ pub fn specs(permissions: &Permissions) -> Vec<ToolSpec> {
         },
     ];
     all.into_iter()
-        .filter(|t| mode_for(permissions, category(t.name)) != PermissionMode::Off)
+        .filter(|t| {
+            let category = category(t.name);
+            !(plan_mode && category != Category::Read) && mode_for(permissions, category) != PermissionMode::Off
+        })
         .collect()
 }
 
