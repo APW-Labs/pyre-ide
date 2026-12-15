@@ -15,6 +15,7 @@ interface TreeViewProps {
   onRefreshGit: () => void;
   onPathMoved?: (oldPath: string, newPath: string, isDir: boolean) => void;
   onNotify: (msg: string, kind?: "info" | "success" | "warning" | "error") => void;
+  refreshSignal?: number;
 }
 
 interface ContextMenuState {
@@ -57,6 +58,7 @@ export const TreeView: React.FC<TreeViewProps> = ({
   onRefreshGit,
   onPathMoved,
   onNotify,
+  refreshSignal,
 }) => {
   const [expandedDirs, setExpandedDirs] = useState<Record<string, boolean>>({});
   const [dirChildren, setDirChildren] = useState<Record<string, FileEntry[]>>({});
@@ -97,6 +99,10 @@ export const TreeView: React.FC<TreeViewProps> = ({
     await Promise.all([loadDirectory(rootPath), ...openPaths.map((p) => loadDirectory(p))]);
     onRefreshGit();
   }, [rootPath, expandedDirs, loadDirectory, onRefreshGit]);
+
+  useEffect(() => {
+    if (refreshSignal) void refreshTree();
+  }, [refreshSignal]);
 
   const toggleDir = async (dirPath: string) => {
     const nextOpen = !expandedDirs[dirPath];

@@ -185,6 +185,7 @@ export function App() {
   const [treeWidth, setTreeWidth] = useState(250);
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentWidth, setAgentWidth] = useState(380);
+  const [treeRefresh, setTreeRefresh] = useState(0);
 
   const [bottomOpen, setBottomOpen] = useState(false);
   const [bottomHeight, setBottomHeight] = useState(220);
@@ -348,9 +349,36 @@ export function App() {
         });
       }
       void refreshGit(rootPath);
+      setTreeRefresh((n) => n + 1);
     },
     [refreshGit, rootPath]
   );
+
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+
+  const reloadOpenTabs = useCallback(async () => {
+    const open = Object.values(tabsRef.current).filter((t) => t.path && !t.dirty && !t.isBinary);
+    const fresh = await Promise.all(
+      open.map((t) =>
+        invoke<FileContentResult>("read_file_content", { filePath: t.path })
+          .then((res) => ({ id: t.id, content: res.content }))
+          .catch(() => null)
+      )
+    );
+    setTabs((prev) => {
+      let next = prev;
+      for (const item of fresh) {
+        const tab = item && prev[item.id];
+        if (!item || !tab || tab.dirty || tab.content === item.content) continue;
+        if (next === prev) next = { ...prev };
+        next[item.id] = { ...tab, content: item.content, savedContent: item.content };
+      }
+      return next;
+    });
+    void refreshGit(rootPath);
+    setTreeRefresh((n) => n + 1);
+  }, [refreshGit, rootPath]);
 
   const fetchInterpreters = useCallback(
     async (projectDir?: string, preferredOverride?: string | null) => {
@@ -1869,6 +1897,7 @@ export function App() {
                   onRefreshGit={() => refreshGit(rootPath)}
                   onPathMoved={handlePathMoved}
                   onNotify={notify}
+                  refreshSignal={treeRefresh}
                 />
               </div>
               <div className="atom-resizer-v" onMouseDown={startTreeResize} />
@@ -1938,6 +1967,7 @@ export function App() {
               onClose={() => setAgentOpen(false)}
               onOpenFile={(p, line) => void openFile(p, true, line)}
               onFileChanged={(p) => void reloadChangedFile(p)}
+              onWorkspaceChanged={() => void reloadOpenTabs()}
               onNotify={notify}
             />
           </div>
