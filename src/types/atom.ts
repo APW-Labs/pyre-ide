@@ -42,11 +42,49 @@ export interface GitRepoInfo {
 }
 
 export interface InterpreterMetadata {
-  executable?: string;
-  path?: string;
-  version?: string;
-  environment_type?: string;
-  name?: string;
+  executable: string;
+  path: string;
+  version: string;
+  prefix?: string;
+  implementation?: string;
+  platform?: string;
+  environment_type: string;
+  name: string;
+  is_project_local?: boolean;
+  has_pip?: boolean;
+}
+
+export interface PipPackageInfo {
+  name: string;
+  version: string;
+  latest_version?: string | null;
+  latest_filetype?: string | null;
+}
+
+export interface PipShowInfo {
+  name: string;
+  version: string;
+  summary: string;
+  home_page: string;
+  author: string;
+  license: string;
+  location: string;
+  requires: string;
+  required_by: string;
+}
+
+export interface RecentProjectEntry {
+  name: string;
+  path: string;
+  last_opened: number;
+  python_path?: string | null;
+  has_venv: boolean;
+}
+
+export interface IdeWorkspaceState {
+  projects_root: string;
+  last_project: string | null;
+  recent_projects: RecentProjectEntry[];
 }
 
 export interface PythonExitEvent {
@@ -93,12 +131,22 @@ export interface PythonDiagnosticItem {
   severity: string;
 }
 
+export interface PythonLocationItem {
+  file_path: string;
+  relative_path: string;
+  line: number;
+  col: number;
+  kind: string;
+  preview: string;
+}
+
 export interface PythonAnalysisResult {
   completions: PythonCompletionItem[];
   from_offset: number;
   hover?: PythonSymbolDoc | null;
   signature_help?: PythonSymbolDoc | null;
   diagnostics: PythonDiagnosticItem[];
+  locations?: PythonLocationItem[];
   error?: string | null;
 }
 
@@ -170,7 +218,7 @@ export interface EditorSettings {
   enableSyntaxDiagnostics: boolean;
 }
 
-export type BottomDockTab = "console" | "environments" | "search";
+export type BottomDockTab = "console" | "terminal" | "search" | "references" | "environments";
 
 export interface CommandAction {
   id: string;
