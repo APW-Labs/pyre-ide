@@ -29,6 +29,7 @@ import { SettingsSection, SettingsTab } from "./components/SettingsTab";
 import { AboutTab } from "./components/AboutTab";
 import { FindAndReplaceBar } from "./components/FindAndReplaceBar";
 import { BottomDock, ConsoleLogItem } from "./components/BottomDock";
+import { AgentPanel } from "./components/agent/AgentPanel";
 import { AtomNotifications } from "./components/AtomNotifications";
 import { PipManagerModal } from "./components/PipManagerModal";
 import { ProjectManagerModal } from "./components/ProjectManagerModal";
@@ -182,6 +183,8 @@ export function App() {
   const [selectedTreePath, setSelectedTreePath] = useState<string | null>(null);
   const [treeOpen, setTreeOpen] = useState(true);
   const [treeWidth, setTreeWidth] = useState(250);
+  const [agentOpen, setAgentOpen] = useState(false);
+  const [agentWidth, setAgentWidth] = useState(380);
 
   const [bottomOpen, setBottomOpen] = useState(false);
   const [bottomHeight, setBottomHeight] = useState(220);
@@ -325,6 +328,29 @@ export function App() {
       // ignore git errors in non-git folders
     }
   }, []);
+
+  const reloadChangedFile = useCallback(
+    async (changedPath: string) => {
+      const windows = changedPath.includes("\\");
+      const norm = (p: string) => {
+        const slashed = p.replace(/\\/g, "/");
+        return windows ? slashed.toLowerCase() : slashed;
+      };
+      const target = norm(changedPath);
+      const res = await invoke<FileContentResult>("read_file_content", { filePath: changedPath }).catch(() => null);
+      if (res) {
+        setTabs((prev) => {
+          const hits = Object.values(prev).filter((t) => t.path && norm(t.path) === target && !t.dirty);
+          if (hits.length === 0) return prev;
+          const next = { ...prev };
+          for (const tab of hits) next[tab.id] = { ...tab, content: res.content, savedContent: res.content };
+          return next;
+        });
+      }
+      void refreshGit(rootPath);
+    },
+    [refreshGit, rootPath]
+  );
 
   const fetchInterpreters = useCallback(
     async (projectDir?: string, preferredOverride?: string | null) => {
@@ -993,6 +1019,13 @@ export function App() {
         run: () => setCommandPaletteOpen((v) => !v),
       },
       {
+        id: "agent-panel",
+        category: "Agent",
+        label: "Toggle Agent Panel",
+        shortcut: "Ctrl+Shift+I",
+        run: () => setAgentOpen((v) => !v),
+      },
+      {
         id: "fuzzy-finder",
         category: "Fuzzy Finder",
         label: "Toggle File Finder",
@@ -1267,6 +1300,9 @@ export function App() {
         e.preventDefault();
         setBottomOpen(true);
         setBottomTab("search");
+      } else if (mod && e.shiftKey && key === "i") {
+        e.preventDefault();
+        setAgentOpen((v) => !v);
       } else if (mod && e.shiftKey && key === "l") {
         e.preventDefault();
         setGrammarModalOpen(true);
@@ -1362,6 +1398,7 @@ export function App() {
         items: [
           { label: "Toggle Tree View", shortcut: "Ctrl+\\", action: () => setTreeOpen((v) => !v) },
           { label: "Toggle Bottom Dock", shortcut: "Ctrl+`", action: () => setBottomOpen((v) => !v) },
+          { label: "Toggle Agent Panel", shortcut: "Ctrl+Shift+I", action: () => setAgentOpen((v) => !v) },
           {
             label: "Open Terminal",
             action: () => {
@@ -1490,6 +1527,21 @@ export function App() {
     const startW = treeWidth;
     const onMove = (ev: MouseEvent) => {
       setTreeWidth(Math.max(170, Math.min(520, startW + (ev.clientX - startX))));
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  const startAgentResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = agentWidth;
+    const onMove = (ev: MouseEvent) => {
+      setAgentWidth(Math.max(300, Math.min(760, startW - (ev.clientX - startX))));
     };
     const onUp = () => {
       window.removeEventListener("mousemove", onMove);
@@ -1876,6 +1928,18 @@ export function App() {
                 </button>
               </div>
             )}
+          </div>
+
+          <div style={{ display: agentOpen ? "contents" : "none" }}>
+            <div className="atom-resizer-v" onMouseDown={startAgentResize} />
+            <AgentPanel
+              rootPath={rootPath}
+              width={agentWidth}
+              onClose={() => setAgentOpen(false)}
+              onOpenFile={(p, line) => void openFile(p, true, line)}
+              onFileChanged={(p) => void reloadChangedFile(p)}
+              onNotify={notify}
+            />
           </div>
         </div>
 
