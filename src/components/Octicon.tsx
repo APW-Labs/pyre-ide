@@ -36,6 +36,7 @@ export const OCTICON_GLYPHS = {
   book: "\uf007",
   bug: "\uf091",
   check: "\uf03a",
+  checklist: "\uf076",
   "chevron-down": "\uf0a3",
   "chevron-left": "\uf0a4",
   "chevron-right": "\uf078",
