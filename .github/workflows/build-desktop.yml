@@ -22,7 +22,7 @@ jobs:
             artifact: pyre-ide-windows
             bundles: nsis,msi
           - name: macOS
-            os: macos-latest
+            os: macos-15-intel
             artifact: pyre-ide-macos
             bundles: app,dmg
 
