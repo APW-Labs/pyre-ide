@@ -10,6 +10,7 @@ interface StatusBarProps {
   bottomOpen: boolean;
   autoSave: boolean;
   pythonPath: string;
+  projectName?: string;
   activePid: number | null;
   notification: string | null;
   onToggleTree: () => void;
@@ -17,6 +18,8 @@ interface StatusBarProps {
   onToggleAutoSave: () => void;
   onOpenGrammarSelector: () => void;
   onOpenEnvironments: () => void;
+  onOpenPipManager?: () => void;
+  onOpenProjects?: () => void;
   onToggleLineEnding: () => void;
 }
 
@@ -28,6 +31,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   bottomOpen,
   autoSave,
   pythonPath,
+  projectName,
   activePid,
   notification,
   onToggleTree,
@@ -35,6 +39,8 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   onToggleAutoSave,
   onOpenGrammarSelector,
   onOpenEnvironments,
+  onOpenPipManager,
+  onOpenProjects,
   onToggleLineEnding,
 }) => {
   const pythonLabel = pythonPath.split("/").pop() || pythonPath;
@@ -67,6 +73,18 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             color={bottomOpen ? "var(--accent-only-text-color)" : undefined}
           />
         </button>
+
+        {projectName && onOpenProjects && (
+          <button
+            type="button"
+            className="atom-status-item clickable"
+            title="Project Manager & New Project"
+            onClick={onOpenProjects}
+          >
+            <Octicon name="repo" size={12} />
+            <span>{projectName}</span>
+          </button>
+        )}
 
         {activeTab && (activeTab.kind === "file" || activeTab.kind === "untitled") && (
           <span className="atom-status-item">
@@ -112,6 +130,30 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           )}
           <span>{activePid !== null ? `Running (${activePid})` : pythonLabel}</span>
         </button>
+
+        {onOpenPipManager && (
+          <button
+            type="button"
+            className="atom-status-item clickable"
+            title="Open Pip Package Manager (SDK Manager)"
+            onClick={onOpenPipManager}
+          >
+            <Octicon name="package" size={12} />
+            <span>Pip</span>
+          </button>
+        )}
+
+        {projectName && onOpenProjects && (
+          <button
+            type="button"
+            className="atom-status-item clickable"
+            title="Project Manager & New Project"
+            onClick={onOpenProjects}
+          >
+            <Octicon name="repo" size={12} />
+            <span>{projectName}</span>
+          </button>
+        )}
 
         {activeTab && (activeTab.kind === "file" || activeTab.kind === "untitled") && (
           <>
