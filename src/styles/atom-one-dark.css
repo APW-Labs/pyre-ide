@@ -4814,3 +4814,329 @@ body,
   padding: 0;
   background: none;
 }
+
+.pyre-agent-header .pyre-agent-title {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  margin-left: 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pyre-agent-user-wrap {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.pyre-agent-rewind {
+  opacity: 0;
+  margin-top: 4px;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-color-subtle);
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+
+.pyre-agent-user-wrap:hover .pyre-agent-rewind {
+  opacity: 1;
+}
+
+.pyre-agent-rewind:hover {
+  color: var(--text-color-highlight);
+  background: var(--tree-hover-bg);
+}
+
+.pyre-agent-compacted button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--text-color-subtle);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.pyre-agent-compacted button::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--pane-border);
+}
+
+.pyre-agent-compacted-body {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--inset-panel-bg);
+  font-size: 12px;
+}
+
+.pyre-agent-status {
+  color: var(--text-color-subtle);
+  font-style: italic;
+  animation: atomPulseDot 1.6s ease-in-out infinite;
+}
+
+.pyre-agent-plan-ready {
+  padding: 2px 0;
+}
+
+.pyre-agent-todos {
+  flex-shrink: 0;
+  margin: 0 10px;
+  border-radius: 6px 6px 0 0;
+  background: var(--inset-panel-bg);
+  max-height: 40%;
+  overflow-y: auto;
+}
+
+.pyre-agent-todos-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  background: none;
+  color: var(--text-color);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pyre-agent-todos-head .pyre-agent-grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pyre-agent-todos-count {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--text-color-subtle);
+}
+
+.pyre-agent-todos ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 9px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pyre-agent-todos li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 1.4;
+}
+
+.pyre-agent-todos li .mark {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--button-bg);
+  transform: translateY(1px);
+}
+
+.pyre-agent-todos li.in_progress {
+  color: var(--text-color-highlight);
+  font-weight: 600;
+}
+
+.pyre-agent-todos li.in_progress .mark {
+  background: var(--accent-color);
+  animation: atomPulseDot 1.2s ease-in-out infinite;
+}
+
+.pyre-agent-todos li.completed {
+  color: var(--text-color-subtle);
+  text-decoration: line-through;
+}
+
+.pyre-agent-todos li.completed .mark {
+  background: var(--status-success);
+}
+
+.pyre-agent-composer {
+  position: relative;
+}
+
+.pyre-agent-queued {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 9px;
+  border-radius: 6px;
+  background: var(--inset-panel-bg);
+  color: var(--text-color-subtle);
+  font-size: 11.5px;
+}
+
+.pyre-agent-queued .pyre-agent-grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pyre-agent-slash {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--overlay-bg, var(--inset-panel-bg));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.pyre-agent-slash button {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-color);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pyre-agent-slash button.active,
+.pyre-agent-slash button:hover {
+  background: var(--tree-hover-bg);
+}
+
+.pyre-agent-slash strong {
+  font-family: var(--atom-mono-font);
+  font-size: 12px;
+  color: var(--text-color-highlight);
+}
+
+.pyre-agent-slash span {
+  font-size: 11.5px;
+  color: var(--text-color-subtle);
+}
+
+.pyre-agent-input.plan {
+  background: color-mix(in srgb, var(--status-warning) 6%, var(--input-bg));
+}
+
+.pyre-agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--button-bg);
+  color: var(--text-color-subtle);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.pyre-agent-chip.on {
+  background: color-mix(in srgb, var(--status-warning) 22%, transparent);
+  color: var(--status-warning);
+}
+
+.pyre-agent-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text-color-subtle);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.pyre-agent-context circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.pyre-agent-context .track {
+  stroke: var(--button-bg);
+}
+
+.pyre-agent-context .fill {
+  stroke: var(--accent-color);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 300ms ease;
+}
+
+.pyre-agent-context.mid .fill {
+  stroke: var(--status-warning);
+}
+
+.pyre-agent-context.high .fill {
+  stroke: var(--status-error);
+}
+
+.pyre-agent-history {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pyre-agent-history .pyre-agent-settings-head {
+  padding-left: 4px;
+}
+
+.pyre-agent-history > .pyre-agent-hint {
+  padding: 8px 4px;
+}
+
+.pyre-agent-history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.pyre-agent-history-item:hover {
+  background: var(--tree-hover-bg);
+}
+
+.pyre-agent-history-item.current {
+  background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+}
+
+.pyre-agent-history-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-color-highlight);
+}
+
+.pyre-agent-history-item .atom-icon-btn {
+  opacity: 0;
+}
+
+.pyre-agent-history-item:hover .atom-icon-btn {
+  opacity: 1;
+}
