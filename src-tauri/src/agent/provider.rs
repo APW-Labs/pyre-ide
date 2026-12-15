@@ -1,18 +1,24 @@
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 use super::config::{Profile, ProviderKind};
 
-#[derive(Clone, Debug)]
+pub const SUMMARY_PREFIX: &str =
+    "This conversation continues from an earlier session that was compacted to save context. Summary of everything so far:";
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ToolCall {
     pub id: String,
     pub name: String,
     pub input: Value,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "role", rename_all = "snake_case")]
 pub enum Message {
-    User(String),
+    User { text: String },
+    Summary { text: String },
     Assistant { text: String, tool_calls: Vec<ToolCall> },
     ToolResult { id: String, content: String, is_error: bool },
 }
@@ -28,9 +34,17 @@ pub enum StreamEvent {
     Thinking(String),
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ModelInfo {
+    pub id: String,
+    #[serde(default)]
+    pub context_window: Option<u64>,
+}
+
 #[derive(Default)]
 pub struct Turn {
     pub text: String,
+    pub thinking: String,
     pub tool_calls: Vec<ToolCall>,
     pub stop_reason: Option<String>,
     pub input_tokens: u64,
@@ -65,7 +79,7 @@ pub async fn list_models(
     http: &reqwest::Client,
     profile: &Profile,
     key: Option<&str>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<ModelInfo>, String> {
     let req = match profile.provider {
         ProviderKind::Anthropic => anthropic_request(http.get(anthropic_url(profile, "models")), key),
         ProviderKind::Openai => openai_request(http.get(openai_url(profile, "models")), key),
@@ -76,18 +90,25 @@ pub async fn list_models(
     }
     let text = resp.text().await.map_err(|e| e.to_string())?;
     let body: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    let mut ids: Vec<String> = body["data"]
+    let mut models: Vec<ModelInfo> = body["data"]
         .as_array()
         .or_else(|| body["models"].as_array())
         .map(|list| {
             list.iter()
-                .filter_map(|m| m["id"].as_str().or_else(|| m["name"].as_str()))
-                .map(String::from)
+                .filter_map(|m| {
+                    let id = m["id"].as_str().or_else(|| m["name"].as_str())?;
+                    let context_window = ["context_window", "context_length", "max_input_tokens", "max_context_length"]
+                        .iter()
+                        .find_map(|k| m[*k].as_u64())
+                        .or_else(|| m["top_provider"]["context_length"].as_u64());
+                    Some(ModelInfo { id: id.trim_start_matches("models/").to_string(), context_window })
+                })
                 .collect()
         })
         .unwrap_or_default();
-    ids.sort();
-    Ok(ids)
+    models.sort_by(|a, b| a.id.cmp(&b.id));
+    models.dedup_by(|a, b| a.id == b.id);
+    Ok(models)
 }
 
 async fn http_error(resp: reqwest::Response) -> String {
@@ -166,7 +187,10 @@ fn anthropic_messages(history: &[Message]) -> Vec<Value> {
     let mut out = Vec::new();
     for message in history {
         match message {
-            Message::User(text) => push_user(&mut out, json!({ "type": "text", "text": text })),
+            Message::User { text } => push_user(&mut out, json!({ "type": "text", "text": text })),
+            Message::Summary { text } => {
+                push_user(&mut out, json!({ "type": "text", "text": format!("{SUMMARY_PREFIX}\n\n{text}") }))
+            }
             Message::Assistant { text, tool_calls } => {
                 let mut content = Vec::new();
                 if !text.is_empty() {
@@ -270,7 +294,9 @@ async fn anthropic_turn(
                             sink(StreamEvent::Text(text.to_string()));
                         }
                         "thinking_delta" => {
-                            sink(StreamEvent::Thinking(delta["thinking"].as_str().unwrap_or_default().to_string()));
+                            let thinking = delta["thinking"].as_str().unwrap_or_default();
+                            turn.thinking.push_str(thinking);
+                            sink(StreamEvent::Thinking(thinking.to_string()));
                         }
                         "input_json_delta" => {
                             if let Some(entry) = pending.get_mut(&index) {
@@ -318,7 +344,8 @@ fn openai_messages(system: &str, history: &[Message]) -> Vec<Value> {
     let mut out = vec![json!({ "role": "system", "content": system })];
     for message in history {
         out.push(match message {
-            Message::User(text) => json!({ "role": "user", "content": text }),
+            Message::User { text } => json!({ "role": "user", "content": text }),
+            Message::Summary { text } => json!({ "role": "user", "content": format!("{SUMMARY_PREFIX}\n\n{text}") }),
             Message::Assistant { text, tool_calls } => {
                 let mut msg = json!({ "role": "assistant", "content": text });
                 if !tool_calls.is_empty() {
@@ -411,6 +438,7 @@ async fn openai_turn(
                 .or_else(|| delta["reasoning"].as_str())
                 .filter(|t| !t.is_empty())
             {
+                turn.thinking.push_str(thinking);
                 sink(StreamEvent::Thinking(thinking.to_string()));
             }
             for call in delta["tool_calls"].as_array().into_iter().flatten() {
@@ -464,7 +492,7 @@ mod tests {
     #[test]
     fn anthropic_merges_tool_results_into_one_user_turn() {
         let history = vec![
-            Message::User("hi".into()),
+            Message::User { text: "hi".into() },
             Message::Assistant {
                 text: String::new(),
                 tool_calls: vec![

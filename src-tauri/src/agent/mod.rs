@@ -358,7 +358,7 @@ pub async fn agent_send(
             return Err("The agent is still working. Stop it or wait.".into());
         }
         repair_history(&mut session.history);
-        session.history.push(Message::User(text));
+        session.history.push(Message::User { text });
         session.running = true;
     }
 
@@ -411,7 +411,7 @@ pub async fn agent_respond(
 }
 
 #[tauri::command]
-pub async fn agent_list_models(profile: Profile, key: Option<String>) -> Result<Vec<String>, String> {
+pub async fn agent_list_models(profile: Profile, key: Option<String>) -> Result<Vec<provider::ModelInfo>, String> {
     let key = key.filter(|k| !k.trim().is_empty()).or_else(|| config::get_key(&profile.id));
     provider::list_models(&provider::client(), &profile, key.as_deref()).await
 }
@@ -444,7 +444,7 @@ mod tests {
     #[test]
     fn repair_fills_unanswered_tool_calls() {
         let mut history = vec![
-            Message::User("go".into()),
+            Message::User { text: "go".into() },
             Message::Assistant {
                 text: String::new(),
                 tool_calls: vec![

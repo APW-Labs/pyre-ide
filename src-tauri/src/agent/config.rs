@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 
+use super::provider::{self, ModelInfo};
+
 const KEYRING_SERVICE: &str = "pyre-ide-agent";
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -31,6 +33,50 @@ pub struct Profile {
     pub max_tokens: u32,
     #[serde(default)]
     pub has_key: bool,
+    #[serde(default)]
+    pub context_window: u64,
+    #[serde(default)]
+    pub models: Vec<ModelInfo>,
+}
+
+impl Profile {
+    pub fn context_window(&self) -> u64 {
+        if self.context_window > 0 {
+            return self.context_window;
+        }
+        self.models
+            .iter()
+            .find(|m| m.id == self.model)
+            .and_then(|m| m.context_window)
+            .unwrap_or_else(|| guess_context(&self.model))
+    }
+}
+
+pub fn guess_context(model: &str) -> u64 {
+    let m = model.to_lowercase();
+    let table: &[(&str, u64)] = &[
+        ("claude", 200_000),
+        ("gpt-4.1", 1_047_576),
+        ("gpt-5", 400_000),
+        ("gpt-4o", 128_000),
+        ("o1", 200_000),
+        ("o3", 200_000),
+        ("o4", 200_000),
+        ("gemini", 1_048_576),
+        ("deepseek", 128_000),
+        ("grok", 256_000),
+        ("kimi", 256_000),
+        ("qwen", 128_000),
+        ("llama", 128_000),
+        ("mistral", 128_000),
+        ("gemma", 128_000),
+        ("phi", 128_000),
+    ];
+    table
+        .iter()
+        .find(|(prefix, _)| m.contains(prefix))
+        .map(|(_, ctx)| *ctx)
+        .unwrap_or(128_000)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -74,6 +120,8 @@ impl Default for AgentConfig {
                 model: "claude-sonnet-5-5".into(),
                 max_tokens: default_max_tokens(),
                 has_key: false,
+                context_window: 0,
+                models: Vec::new(),
             }],
             active_profile: Some("anthropic".into()),
             permissions: Permissions::default(),
@@ -159,8 +207,69 @@ pub async fn agent_save_config(config: AgentConfig) -> Result<AgentConfig, Strin
     Ok(load())
 }
 
+async fn fetch_models(profile: &Profile) -> Result<Vec<ModelInfo>, String> {
+    let key = get_key(&profile.id);
+    tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        provider::list_models(&provider::client(), profile, key.as_deref()),
+    )
+    .await
+    .map_err(|_| "Timed out while listing models".to_string())?
+}
+
+fn store_models(profile_id: &str, models: Vec<ModelInfo>) -> Result<(), String> {
+    let mut config = read();
+    let Some(profile) = config.profiles.iter_mut().find(|p| p.id == profile_id) else {
+        return Ok(());
+    };
+    if profile.model.trim().is_empty() {
+        if let Some(first) = models.first() {
+            profile.model = first.id.clone();
+        }
+    }
+    profile.models = models;
+    save(&config)
+}
+
 #[tauri::command]
 pub async fn agent_set_key(profile_id: String, key: Option<String>) -> Result<AgentConfig, String> {
     set_key(&profile_id, key.as_deref())?;
+    if key.is_some() {
+        if let Some(profile) = read().profiles.into_iter().find(|p| p.id == profile_id) {
+            if let Ok(models) = fetch_models(&profile).await {
+                store_models(&profile_id, models)?;
+            }
+        }
+    }
     Ok(load())
+}
+
+#[tauri::command]
+pub async fn agent_refresh_models(profile_id: String) -> Result<AgentConfig, String> {
+    let profile = read()
+        .profiles
+        .into_iter()
+        .find(|p| p.id == profile_id)
+        .ok_or("Profile not found")?;
+    let models = fetch_models(&profile).await?;
+    if models.is_empty() {
+        return Err("The provider returned no models".into());
+    }
+    store_models(&profile_id, models)?;
+    Ok(load())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn context_prefers_override_then_listing_then_guess() {
+        let mut p = AgentConfig::default().profiles.remove(0);
+        assert_eq!(p.context_window(), 200_000);
+        p.models = vec![ModelInfo { id: p.model.clone(), context_window: Some(1_000_000) }];
+        assert_eq!(p.context_window(), 1_000_000);
+        p.context_window = 32_000;
+        assert_eq!(p.context_window(), 32_000);
+    }
 }
