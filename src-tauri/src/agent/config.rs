@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -37,9 +38,28 @@ pub struct Profile {
     pub context_window: u64,
     #[serde(default)]
     pub models: Vec<ModelInfo>,
+    #[serde(default)]
+    pub thinking: bool,
+    #[serde(default = "default_thinking_budget")]
+    pub thinking_budget: u32,
+    #[serde(default)]
+    pub reasoning_effort: String,
+    #[serde(default)]
+    pub price_input: f64,
+    #[serde(default)]
+    pub price_output: f64,
 }
 
 impl Profile {
+    pub fn prices(&self) -> (f64, f64) {
+        let listed = self.models.iter().find(|m| m.id == self.model);
+        let pick = |own: f64, from_list: Option<f64>| if own > 0.0 { own } else { from_list.unwrap_or(0.0) };
+        (
+            pick(self.price_input, listed.and_then(|m| m.price_input)),
+            pick(self.price_output, listed.and_then(|m| m.price_output)),
+        )
+    }
+
     pub fn context_window(&self) -> u64 {
         if self.context_window > 0 {
             return self.context_window;
@@ -85,6 +105,24 @@ pub struct Permissions {
     pub edit: PermissionMode,
     #[serde(default)]
     pub terminal: PermissionMode,
+    #[serde(default)]
+    pub web: PermissionMode,
+    #[serde(default)]
+    pub mcp: PermissionMode,
+    #[serde(default)]
+    pub allowed_commands: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct McpServer {
+    pub name: String,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -99,10 +137,20 @@ pub struct AgentConfig {
     pub global_instructions: String,
     #[serde(default = "default_max_steps")]
     pub max_steps: u32,
+    #[serde(default)]
+    pub mcp_servers: Vec<McpServer>,
 }
 
 fn default_max_tokens() -> u32 {
     8192
+}
+
+fn default_thinking_budget() -> u32 {
+    8000
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_max_steps() -> u32 {
@@ -122,11 +170,17 @@ impl Default for AgentConfig {
                 has_key: false,
                 context_window: 0,
                 models: Vec::new(),
+                thinking: false,
+                thinking_budget: default_thinking_budget(),
+                reasoning_effort: String::new(),
+                price_input: 0.0,
+                price_output: 0.0,
             }],
             active_profile: Some("anthropic".into()),
             permissions: Permissions::default(),
             global_instructions: String::new(),
             max_steps: default_max_steps(),
+            mcp_servers: Vec::new(),
         }
     }
 }
@@ -267,7 +321,13 @@ mod tests {
     fn context_prefers_override_then_listing_then_guess() {
         let mut p = AgentConfig::default().profiles.remove(0);
         assert_eq!(p.context_window(), 200_000);
-        p.models = vec![ModelInfo { id: p.model.clone(), context_window: Some(1_000_000) }];
+        p.models = vec![ModelInfo {
+            id: p.model.clone(),
+            context_window: Some(1_000_000),
+            price_input: Some(3.0),
+            price_output: None,
+        }];
+        assert_eq!(p.prices(), (3.0, 0.0));
         assert_eq!(p.context_window(), 1_000_000);
         p.context_window = 32_000;
         assert_eq!(p.context_window(), 32_000);
