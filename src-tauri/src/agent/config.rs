@@ -96,11 +96,15 @@ fn config_path() -> PathBuf {
         .join("agent.json")
 }
 
-pub fn load() -> AgentConfig {
-    let mut config: AgentConfig = fs::read_to_string(config_path())
+pub fn read() -> AgentConfig {
+    fs::read_to_string(config_path())
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+pub fn load() -> AgentConfig {
+    let mut config = read();
     for profile in &mut config.profiles {
         profile.has_key = get_key(&profile.id).is_some();
     }
@@ -142,7 +146,7 @@ pub async fn agent_load_config() -> Result<AgentConfig, String> {
 
 #[tauri::command]
 pub async fn agent_save_config(config: AgentConfig) -> Result<AgentConfig, String> {
-    let removed: Vec<String> = load()
+    let removed: Vec<String> = read()
         .profiles
         .into_iter()
         .filter(|old| !config.profiles.iter().any(|p| p.id == old.id))

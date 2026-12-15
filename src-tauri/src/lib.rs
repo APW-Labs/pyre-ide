@@ -276,6 +276,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(ProcessRegistry::default())
         .manage(terminal::TerminalRegistry::default())
+        .manage(agent::AgentState::default())
         .invoke_handler(tauri::generate_handler![
             greet,
             test_pyre_engine,
@@ -312,7 +313,13 @@ pub fn run() {
             projects::create_pyre_project,
             agent::config::agent_load_config,
             agent::config::agent_save_config,
-            agent::config::agent_set_key
+            agent::config::agent_set_key,
+            agent::agent_send,
+            agent::agent_cancel,
+            agent::agent_reset,
+            agent::agent_respond,
+            agent::agent_list_models,
+            agent::agent_instruction_files
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -9,7 +9,7 @@ use super::provider::{ToolCall, ToolSpec};
 const MAX_OUTPUT: usize = 30_000;
 const DEFAULT_READ_LINES: usize = 2000;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Category {
     Read,
     Edit,
