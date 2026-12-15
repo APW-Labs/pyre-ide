@@ -10,7 +10,12 @@ use super::provider::Message;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Entry {
-    User { text: String, turn: u32 },
+    User {
+        text: String,
+        turn: u32,
+        #[serde(default)]
+        images: Vec<String>,
+    },
     Assistant { text: String },
     Thinking { text: String },
     Tool {
@@ -66,6 +71,82 @@ pub struct Stored {
     pub turn: u32,
     #[serde(default)]
     pub context_tokens: u64,
+    #[serde(default)]
+    pub cost: f64,
+    #[serde(default)]
+    pub output_tokens: u64,
+}
+
+#[derive(Serialize)]
+pub struct FileChange {
+    pub path: String,
+    pub status: String,
+    pub additions: usize,
+    pub deletions: usize,
+    pub diff: String,
+}
+
+fn first_checkpoints(stored: &Stored) -> Vec<&Checkpoint> {
+    let mut sorted: Vec<&Checkpoint> = stored.checkpoints.iter().collect();
+    sorted.sort_by_key(|c| c.turn);
+    let mut seen = HashSet::new();
+    sorted.into_iter().filter(|c| seen.insert(c.path.clone())).collect()
+}
+
+pub fn changes(stored: &Stored) -> Vec<FileChange> {
+    first_checkpoints(stored)
+        .into_iter()
+        .filter_map(|c| {
+            if c.existed && c.original.is_none() {
+                return None;
+            }
+            let before = c.original.clone().unwrap_or_default();
+            let after = fs::read_to_string(&c.path).ok();
+            let status = match (c.existed, after.is_some()) {
+                (false, true) => "added",
+                (true, false) => "deleted",
+                (false, false) => return None,
+                (true, true) => "modified",
+            };
+            let after = after.unwrap_or_default();
+            if status == "modified" && before == after {
+                return None;
+            }
+            let diff = similar::TextDiff::from_lines(&before, &after);
+            let (mut additions, mut deletions) = (0, 0);
+            for change in diff.iter_all_changes() {
+                match change.tag() {
+                    similar::ChangeTag::Insert => additions += 1,
+                    similar::ChangeTag::Delete => deletions += 1,
+                    similar::ChangeTag::Equal => {}
+                }
+            }
+            Some(FileChange {
+                path: c.path.clone(),
+                status: status.into(),
+                additions,
+                deletions,
+                diff: diff.unified_diff().context_radius(3).to_string(),
+            })
+        })
+        .collect()
+}
+
+pub fn revert_file(stored: &mut Stored, path: &str) -> Result<(), String> {
+    let checkpoint = first_checkpoints(stored)
+        .into_iter()
+        .find(|c| c.path == path)
+        .cloned()
+        .ok_or("No recorded change for this file")?;
+    match (&checkpoint.original, checkpoint.existed) {
+        (Some(text), _) => fs::write(path, text).map_err(|e| e.to_string())?,
+        (None, false) => {
+            let _ = fs::remove_file(path);
+        }
+        (None, true) => return Err("The original content of this file was not text and cannot be restored".into()),
+    }
+    stored.checkpoints.retain(|c| c.path != path);
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -216,14 +297,15 @@ mod tests {
         fs::write(&edited, "v1").unwrap();
 
         let mut s = Stored { turn: 1, ..Default::default() };
-        s.transcript.push(Entry::User { text: "one".into(), turn: 1 });
+        s.transcript.push(Entry::User { text: "one".into(), turn: 1, images: Vec::new() });
         s.marks.push(TurnMark { turn: 1, history_len: 0 });
-        s.history.push(Message::User { text: "one".into() });
+        s.history.push(Message::user("one"));
         record_checkpoint(&mut s, &edited);
         record_checkpoint(&mut s, &created);
         fs::write(&edited, "v2").unwrap();
         fs::write(&created, "new").unwrap();
 
+        assert_eq!(changes(&s).len(), 2);
         let restored = rewind(&mut s, 1).unwrap();
         assert_eq!(restored.len(), 2);
         assert_eq!(fs::read_to_string(&edited).unwrap(), "v1");
