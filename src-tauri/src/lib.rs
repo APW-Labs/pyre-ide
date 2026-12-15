@@ -12,6 +12,9 @@ use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
 
 mod lang_engine;
+mod projects;
+mod python_env;
+mod terminal;
 mod workspace;
 
 use pyre_python_engine::{
@@ -264,6 +267,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(ProcessRegistry::default())
+        .manage(terminal::TerminalRegistry::default())
         .invoke_handler(tauri::generate_handler![
             greet,
             test_pyre_engine,
@@ -282,7 +286,21 @@ pub fn run() {
             workspace::search_in_project,
             workspace::get_git_status,
             workspace::pick_folder_dialog,
-            lang_engine::analyze_python_runtime
+            lang_engine::analyze_python_runtime,
+            python_env::discover_python_interpreters,
+            python_env::create_venv_advanced,
+            python_env::delete_venv_command,
+            python_env::pip_list_packages,
+            python_env::pip_show_package,
+            python_env::pip_run_action,
+            python_env::pip_freeze_to_file,
+            terminal::start_terminal_session,
+            terminal::write_terminal_input,
+            terminal::stop_terminal_session,
+            projects::get_ide_workspace_state,
+            projects::record_opened_project,
+            projects::remove_recent_project,
+            projects::create_pyre_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
