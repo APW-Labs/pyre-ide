@@ -30,7 +30,8 @@ export async function queryPythonRuntime(
   code: string,
   line: number,
   col: number,
-  mode: "complete" | "hover" | "diagnostics"
+  mode: "complete" | "hover" | "diagnostics" | "goto",
+  gotoKind?: "definition" | "declaration" | "implementation" | "references"
 ): Promise<PythonAnalysisResult | null> {
   try {
     return await invoke<PythonAnalysisResult>("analyze_python_runtime", {
@@ -41,6 +42,7 @@ export async function queryPythonRuntime(
       filePath: ctx.filePath,
       projectRoot: ctx.projectRoot || null,
       mode,
+      gotoKind: gotoKind ?? null,
     });
   } catch {
     return null;

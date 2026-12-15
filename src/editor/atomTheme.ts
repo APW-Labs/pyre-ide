@@ -9,17 +9,20 @@ import { json } from "@codemirror/lang-json";
 import { css } from "@codemirror/lang-css";
 import { html } from "@codemirror/lang-html";
 import { markdown } from "@codemirror/lang-markdown";
+import { java, kotlin } from "./javaKotlinLang";
 import { UiTheme } from "../types/atom";
 import { createPythonRuntimeCompletionSource } from "./atomAutocomplete";
 import {
   PythonIntelContext,
-  createPythonDiagnosticsExtension,
   createPythonHoverTooltip,
 } from "./pythonIntel";
+import { createRegularDiagnosticsExtension } from "./syntaxDiagnostics";
 
 export const ATOM_GRAMMARS = [
   "Plain Text",
   "Python",
+  "Java",
+  "Kotlin",
   "Rust",
   "TypeScript",
   "TypeScript React",
@@ -36,6 +39,8 @@ export const ATOM_GRAMMARS = [
 export function detectGrammar(filePath: string | null, title: string): string {
   const target = (filePath || title).toLowerCase();
   if (target.endsWith(".py") || target.endsWith(".pyw") || target.endsWith(".pyi")) return "Python";
+  if (target.endsWith(".java")) return "Java";
+  if (target.endsWith(".kt") || target.endsWith(".kts")) return "Kotlin";
   if (target.endsWith(".rs")) return "Rust";
   if (target.endsWith(".tsx")) return "TypeScript React";
   if (target.endsWith(".ts")) return "TypeScript";
@@ -54,36 +59,40 @@ export function getLanguageExtension(
   grammar: string,
   getPythonCtx?: () => PythonIntelContext
 ): Extension[] {
+  const diagExt = createRegularDiagnosticsExtension(grammar, getPythonCtx);
   switch (grammar) {
     case "Python": {
-      const exts: Extension[] = [python()];
+      const exts: Extension[] = [python(), diagExt];
       if (getPythonCtx) {
         exts.push(
           pythonLanguage.data.of({
             autocomplete: createPythonRuntimeCompletionSource(getPythonCtx),
           }),
-          createPythonHoverTooltip(getPythonCtx),
-          createPythonDiagnosticsExtension(getPythonCtx)
+          createPythonHoverTooltip(getPythonCtx)
         );
       }
       return exts;
     }
+    case "Java":
+      return [java(), diagExt];
+    case "Kotlin":
+      return [kotlin(), diagExt];
     case "Rust":
-      return [rust()];
+      return [rust(), diagExt];
     case "TypeScript":
-      return [javascript({ typescript: true })];
+      return [javascript({ typescript: true }), diagExt];
     case "TypeScript React":
-      return [javascript({ typescript: true, jsx: true })];
+      return [javascript({ typescript: true, jsx: true }), diagExt];
     case "JavaScript":
-      return [javascript()];
+      return [javascript(), diagExt];
     case "JavaScript React":
-      return [javascript({ jsx: true })];
+      return [javascript({ jsx: true }), diagExt];
     case "JSON":
-      return [json()];
+      return [json(), diagExt];
     case "CSS":
-      return [css()];
+      return [css(), diagExt];
     case "HTML":
-      return [html()];
+      return [html(), diagExt];
     case "Markdown":
       return [markdown()];
     default:
