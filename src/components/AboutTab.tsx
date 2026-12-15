@@ -76,9 +76,9 @@ export const AboutTab: React.FC<AboutTabProps> = ({
               type="button"
               className="pyre-chip"
               title="Click to copy version"
-              onClick={() => onCopyText("Version", "Pyre IDE 0.1.0 · APW Labs")}
+              onClick={() => onCopyText("Version", "Pyre IDE 1.0.0 Beta · APW Labs")}
             >
-              v0.1.0
+              1.0.0 Beta
               <Octicon name="clippy" size={12} />
             </button>
             <button

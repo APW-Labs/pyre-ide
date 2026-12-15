@@ -8,6 +8,7 @@ interface WelcomeTabProps {
   settings: EditorSettings;
   onUpdateSettings: (patch: Partial<EditorSettings>) => void;
   onOpenFolder: () => void;
+  onOpenProjects?: () => void;
   onNewFile: () => void;
   onOpenFuzzyFinder: () => void;
   onOpenCommandPalette: () => void;
@@ -73,6 +74,7 @@ export const WelcomeTab: React.FC<WelcomeTabProps> = ({
   settings,
   onUpdateSettings,
   onOpenFolder,
+  onOpenProjects,
   onNewFile,
   onOpenFuzzyFinder,
   onOpenCommandPalette,
@@ -91,7 +93,7 @@ export const WelcomeTab: React.FC<WelcomeTabProps> = ({
           <header className="atom-welcome-header">
             <img className="pyre-welcome-icon" src={pyreIcon} alt="Pyre IDE" draggable={false} />
             <div className="pyre-welcome-brand">
-              PYRE <span>IDE</span>
+              PYRE <span>IDE</span> <small style={{ fontSize: "10px", letterSpacing: "0.08em", opacity: 0.78 }}>1.0.0 Beta</small>
             </div>
             <h1 className="atom-welcome-title">Build your ideas in a calmer workspace</h1>
             <p className="atom-welcome-subtitle">
@@ -116,8 +118,17 @@ export const WelcomeTab: React.FC<WelcomeTabProps> = ({
                   statuses.
                 </p>
                 <div className="atom-welcome-actions">
-                  <button type="button" className="atom-btn primary" onClick={onOpenFolder}>
-                    Open a Project
+                  {onOpenProjects && (
+                    <button type="button" className="atom-btn primary" onClick={onOpenProjects}>
+                      Projects &amp; New Project
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={onOpenProjects ? "atom-btn single" : "atom-btn primary"}
+                    onClick={onOpenFolder}
+                  >
+                    Open Folder...
                   </button>
                   <button type="button" className="atom-btn single" onClick={onNewFile}>
                     New Untitled File
