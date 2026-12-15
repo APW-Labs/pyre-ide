@@ -1090,7 +1090,6 @@ body,
   height: 20px;
   background: var(--input-bg);
   border: 1px solid var(--accent-color);
-  box-shadow: 0 0 0 1px var(--accent-color);
   color: var(--text-color-highlight);
   font-size: 12px;
   padding: 0 6px;
@@ -2057,7 +2056,6 @@ body,
 .atom-input-checkbox:focus {
   outline: none;
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 1px var(--accent-color);
 }
 
 .atom-input-checkbox::before,
@@ -2166,18 +2164,15 @@ body,
 
 .atom-find-input:focus {
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 1px var(--accent-color);
   background: var(--input-bg-focus);
 }
 
 .atom-find-panel.has-results .atom-find-input:focus {
   border-color: var(--status-success);
-  box-shadow: 0 0 0 1px var(--status-success);
 }
 
 .atom-find-panel.has-no-results .atom-find-input:focus {
   border-color: var(--status-error);
-  box-shadow: 0 0 0 1px var(--status-error);
 }
 
 .atom-find-count {
@@ -2300,7 +2295,6 @@ body,
 
 .atom-theme-card.active {
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 1px var(--accent-color);
 }
 
 .atom-theme-preview {
@@ -2648,7 +2642,6 @@ body,
   padding: 3px 8px;
   border-radius: 5px;
   background: var(--inset-panel-bg);
-  border: 1px solid var(--pane-border);
   color: var(--text-color-subtle);
   font-family: var(--atom-mono-font);
   font-size: 11px;
@@ -2658,7 +2651,7 @@ body,
 
 .atom-console-input-bar.active .atom-console-prompt-badge {
   color: var(--accent-only-text-color);
-  border-color: color-mix(in srgb, var(--accent-color) 45%, transparent);
+  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
 }
 
 .atom-console-stdin-input {
@@ -2724,7 +2717,6 @@ body,
   height: 28px;
   background: var(--input-bg-focus);
   border: 1px solid var(--accent-color);
-  box-shadow: 0 0 0 1px var(--accent-color);
   border-radius: 3px;
   color: var(--text-color-highlight);
   padding: 0 8px;
@@ -3336,13 +3328,11 @@ body,
 .cm-atom-diag-tooltip-row.error .cm-atom-diag-badge {
   background: color-mix(in srgb, var(--status-error) 18%, transparent);
   color: var(--status-error);
-  border: 1px solid color-mix(in srgb, var(--status-error) 45%, transparent);
 }
 
 .cm-atom-diag-tooltip-row.warning .cm-atom-diag-badge {
   background: color-mix(in srgb, var(--status-warning) 18%, transparent);
   color: var(--status-warning);
-  border: 1px solid color-mix(in srgb, var(--status-warning) 45%, transparent);
 }
 
 /* ==========================================================================
@@ -3787,7 +3777,7 @@ body,
 
 .atom-input:focus,
 .atom-select:focus {
-  box-shadow: 0 0 0 1px var(--accent-color);
+  box-shadow: none;
 }
 
 .atom-accent-swatch-btn {
@@ -3831,7 +3821,6 @@ body,
 .pyre-select-trigger.open {
   outline: none;
   border-color: var(--accent-color);
-  box-shadow: 0 0 0 1px var(--accent-color);
 }
 .pyre-select-trigger:disabled {
   opacity: 0.45;
@@ -3968,7 +3957,6 @@ body,
 }
 
 .atom-env-card.active {
-  border-color: var(--accent-color);
   background: color-mix(in srgb, var(--accent-color) 10%, var(--inset-panel-bg));
 }
 
@@ -4155,30 +4143,27 @@ body,
 .atom-sdk-badge {
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
+  padding: 2px 7px;
   border-radius: 3px;
   font-size: 10.5px;
   font-weight: 600;
-  border: 1px solid var(--pane-border);
+  border: 0;
   background: var(--button-bg);
   color: var(--text-color);
   white-space: nowrap;
 }
 
 .atom-sdk-badge.ok {
-  border-color: color-mix(in srgb, var(--status-success) 45%, transparent);
   background: color-mix(in srgb, var(--status-success) 14%, transparent);
   color: var(--status-success);
 }
 
 .atom-sdk-badge.update {
-  border-color: color-mix(in srgb, var(--status-warning) 50%, transparent);
   background: color-mix(in srgb, var(--status-warning) 16%, transparent);
   color: var(--status-warning);
 }
 
 .atom-sdk-badge.venv {
-  border-color: color-mix(in srgb, var(--accent-color) 45%, transparent);
   background: color-mix(in srgb, var(--accent-color) 14%, transparent);
   color: var(--accent-only-text-color);
 }
