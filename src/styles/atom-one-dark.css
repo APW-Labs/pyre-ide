@@ -5140,3 +5140,143 @@ body,
 .pyre-agent-history-item:hover .atom-icon-btn {
   opacity: 1;
 }
+
+.pyre-agent-tool-output.live {
+  color: var(--text-color-subtle);
+}
+
+.pyre-agent-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.pyre-agent-images img {
+  max-width: 120px;
+  max-height: 90px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.pyre-agent-images.pending {
+  margin: 0 0 6px;
+}
+
+.pyre-agent-image {
+  position: relative;
+}
+
+.pyre-agent-image button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--text-color-highlight);
+  background: rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+}
+
+.pyre-agent-cost {
+  font-size: 11px;
+  color: var(--text-color-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.pyre-agent-approval code {
+  margin-left: 4px;
+  font-family: var(--atom-mono-font);
+}
+
+.pyre-agent-change {
+  margin: 0 8px 6px;
+  border-radius: 4px;
+  background: var(--inset-panel-bg);
+}
+
+.pyre-agent-change-head {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  color: var(--text-color);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pyre-agent-change-head .pyre-agent-grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pyre-agent-change-icon.added,
+.pyre-agent-change-stat.add {
+  color: var(--status-success);
+}
+
+.pyre-agent-change-icon.deleted,
+.pyre-agent-change-stat.del {
+  color: var(--status-error);
+}
+
+.pyre-agent-change-icon.modified {
+  color: var(--status-warning);
+}
+
+.pyre-agent-change-stat {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pyre-agent-mcp {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 8px;
+  border-radius: 4px;
+  background: var(--inset-panel-bg);
+}
+
+.pyre-agent-mcp-state {
+  font-size: 11px;
+  color: var(--text-color-subtle);
+}
+
+.pyre-agent-mcp-state.error,
+.pyre-agent-mcp-error {
+  color: var(--status-error);
+}
+
+.pyre-agent-mcp-error {
+  margin: 0;
+  max-height: 120px;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+.pyre-agent-textarea {
+  resize: vertical;
+  font-family: var(--atom-mono-font);
+  font-size: 12px;
+}
+
+.pyre-agent-check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
