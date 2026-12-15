@@ -11,11 +11,53 @@ export interface AgentProfile {
   has_key: boolean;
   context_window: number;
   models: ModelInfo[];
+  thinking: boolean;
+  thinking_budget: number;
+  reasoning_effort: string;
+  price_input: number;
+  price_output: number;
 }
 
 export interface ModelInfo {
   id: string;
   context_window: number | null;
+  price_input?: number | null;
+  price_output?: number | null;
+}
+
+export interface McpServer {
+  name: string;
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  enabled: boolean;
+}
+
+export interface McpStatus {
+  name: string;
+  enabled: boolean;
+  running: boolean;
+  tools: string[];
+  error: string | null;
+}
+
+export interface FileChange {
+  path: string;
+  status: "added" | "modified" | "deleted";
+  additions: number;
+  deletions: number;
+  diff: string;
+}
+
+export interface ImageAttachment {
+  media_type: string;
+  data: string;
+}
+
+export interface EditorContext {
+  path: string | null;
+  line: number | null;
+  selection: string | null;
 }
 
 export interface Todo {
@@ -37,15 +79,23 @@ export interface SessionView {
   todos: Todo[];
   context_tokens: number;
   context_window: number;
+  cost: number;
   running: boolean;
 }
 
 export interface AgentConfig {
   profiles: AgentProfile[];
   active_profile: string | null;
-  permissions: { edit: PermissionMode; terminal: PermissionMode };
+  permissions: {
+    edit: PermissionMode;
+    terminal: PermissionMode;
+    web: PermissionMode;
+    mcp: PermissionMode;
+    allowed_commands: string[];
+  };
   global_instructions: string;
   max_steps: number;
+  mcp_servers: McpServer[];
 }
 
 export interface InstructionFiles {
@@ -58,13 +108,22 @@ export interface InstructionFiles {
 export type AgentEvent =
   | { type: "text"; session: string; delta: string }
   | { type: "thinking"; session: string; delta: string }
+  | { type: "status"; session: string; message: string }
   | { type: "tool_start"; session: string; id: string; name: string; input: Record<string, unknown> }
-  | { type: "approval"; session: string; id: string; name: string; input: Record<string, unknown> }
+  | { type: "tool_output"; session: string; id: string; chunk: string }
+  | {
+      type: "approval";
+      session: string;
+      id: string;
+      name: string;
+      input: Record<string, unknown>;
+      suggestion: string | null;
+    }
   | { type: "tool_end"; session: string; id: string; output: string; is_error: boolean }
   | { type: "file_changed"; session: string; path: string }
   | { type: "workspace_changed"; session: string }
   | { type: "todos"; session: string; todos: Todo[] }
-  | { type: "context"; session: string; used: number; window: number; output_tokens: number }
+  | { type: "context"; session: string; used: number; window: number; output_tokens: number; cost: number }
   | { type: "compacting"; session: string }
   | { type: "compacted"; session: string; summary: string }
   | { type: "title"; session: string; title: string }
@@ -74,7 +133,7 @@ export type AgentEvent =
 export type ToolStatus = "running" | "approval" | "done" | "error";
 
 export type ChatItem =
-  | { kind: "user"; text: string; turn?: number }
+  | { kind: "user"; text: string; turn?: number; images?: string[] }
   | { kind: "compacted"; summary: string }
   | { kind: "assistant"; text: string }
   | { kind: "thinking"; text: string }
@@ -86,7 +145,9 @@ export type ChatItem =
       input: Record<string, unknown>;
       status: ToolStatus;
       output?: string | null;
+      live?: string;
       approvalId?: string;
+      suggestion?: string | null;
     };
 
 export const PROVIDER_PRESETS: { label: string; provider: ProviderKind; base_url: string; model: string }[] = [
@@ -109,7 +170,7 @@ export const MODE_PRESETS: { value: ModePreset; label: string; edit: PermissionM
   { value: "full-auto", label: "Full auto", edit: "auto", terminal: "auto" },
 ];
 
-export function presetOf(permissions: AgentConfig["permissions"]): ModePreset {
+export function presetOf(permissions: Pick<AgentConfig["permissions"], "edit" | "terminal">): ModePreset {
   const hit = MODE_PRESETS.find((p) => p.edit === permissions.edit && p.terminal === permissions.terminal);
   return hit ? hit.value : "custom";
 }
@@ -142,7 +203,51 @@ export const SLASH_COMMANDS: { name: string; hint: string }[] = [
   { name: "/init", hint: "Analyze the project and write AGENTS.md" },
   { name: "/new", hint: "Start a new chat" },
   { name: "/history", hint: "Browse previous chats for this project" },
+  { name: "/changes", hint: "Review and revert files changed in this chat" },
+  { name: "/export", hint: "Save this chat as Markdown" },
+  { name: "/mcp", hint: "Show MCP server status" },
+  { name: "/cost", hint: "Show tokens and cost for this chat" },
 ];
 
 export const INIT_PROMPT = `Analyze this codebase and create or update AGENTS.md in the project root.
 Include: what the project is, how to install, build, run and test it (exact commands), the layout of the main folders, code style and conventions you can infer, and anything an AI agent must know to work here safely. Keep it concise and accurate; read the relevant files first instead of guessing.`;
+
+export function formatCost(cost: number): string {
+  if (!cost) return "$0.00";
+  return cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`;
+}
+
+export function transcriptToMarkdown(title: string, items: ChatItem[]): string {
+  const out: string[] = [`# ${title || "Agent chat"}`, ""];
+  for (const item of items) {
+    switch (item.kind) {
+      case "user":
+        out.push("## User", "", item.text, "");
+        break;
+      case "assistant":
+        out.push("## Agent", "", item.text, "");
+        break;
+      case "thinking":
+        out.push("<details><summary>Thinking</summary>", "", item.text, "", "</details>", "");
+        break;
+      case "compacted":
+        out.push("## Summary of earlier conversation", "", item.summary, "");
+        break;
+      case "error":
+        out.push(`> Error: ${item.text}`, "");
+        break;
+      case "tool":
+        out.push(
+          `### Tool: ${item.name} (${item.status})`,
+          "",
+          "```json",
+          JSON.stringify(item.input, null, 2),
+          "```",
+          ""
+        );
+        if (item.output) out.push("```", item.output.slice(0, 4000), "```", "");
+        break;
+    }
+  }
+  return out.join("\n");
+}
