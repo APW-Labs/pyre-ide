@@ -315,6 +315,8 @@ pub fn run() {
             agent::config::agent_save_config,
             agent::config::agent_set_key,
             agent::config::agent_refresh_models,
+            agent::session::agent_list_sessions,
+            agent::session::agent_delete_session,
             agent::agent_send,
             agent::agent_cancel,
             agent::agent_reset,
