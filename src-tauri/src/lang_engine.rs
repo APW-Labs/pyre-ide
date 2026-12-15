@@ -50,6 +50,16 @@ pub struct PythonDiagnosticItem {
     pub severity: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PythonLocationItem {
+    pub file_path: String,
+    pub relative_path: String,
+    pub line: usize,
+    pub col: usize,
+    pub kind: String,
+    pub preview: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PythonAnalysisResult {
     #[serde(default)]
@@ -60,6 +70,8 @@ pub struct PythonAnalysisResult {
     pub signature_help: Option<PythonSymbolDoc>,
     #[serde(default)]
     pub diagnostics: Vec<PythonDiagnosticItem>,
+    #[serde(default)]
+    pub locations: Vec<PythonLocationItem>,
     pub error: Option<String>,
 }
 
@@ -71,6 +83,7 @@ struct AnalyzerPayload {
     file_path: Option<String>,
     project_root: Option<String>,
     mode: String,
+    goto_kind: Option<String>,
 }
 
 fn find_analyzer_script() -> Option<PathBuf> {
@@ -91,6 +104,7 @@ pub async fn analyze_python_runtime(
     file_path: Option<String>,
     project_root: Option<String>,
     mode: String,
+    goto_kind: Option<String>,
 ) -> Result<PythonAnalysisResult, String> {
     let interpreter = if python_path.trim().is_empty() {
         "python3".to_string()
@@ -105,6 +119,7 @@ pub async fn analyze_python_runtime(
         file_path,
         project_root,
         mode,
+        goto_kind,
     };
     let payload_json = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
 
@@ -162,10 +177,123 @@ mod tests {
             None,
             None,
             "complete".to_string(),
+            None,
         )
         .await
         .unwrap();
 
         assert!(res.completions.iter().any(|c| c.label == "dumps" && !c.doc.is_empty()));
+    }
+
+    #[tokio::test]
+    async fn runtime_analyzer_goto_definition_and_references() {
+        let code = "def helper(x):\n    return x + 1\n\nval = helper(42)\n".to_string();
+        let def_res = analyze_python_runtime(
+            "python3".to_string(),
+            code.clone(),
+            4,
+            8,
+            Some("sample.py".to_string()),
+            None,
+            "goto".to_string(),
+            Some("definition".to_string()),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(def_res.locations.len(), 1);
+        assert_eq!(def_res.locations[0].line, 1);
+
+        let refs_res = analyze_python_runtime(
+            "python3".to_string(),
+            code,
+            4,
+            8,
+            Some("sample.py".to_string()),
+            None,
+            "goto".to_string(),
+            Some("references".to_string()),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(refs_res.locations.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn runtime_analyzer_goto_builtin_and_stdlib_files() {
+        let code = "import json\ntext = \"hello\"\nprint(len(text.split()))\njson.dumps({})\n".to_string();
+
+        // Builtin function `len` resolves to real generated builtins.pyi on disk at `def len(...)`
+        let len_res = analyze_python_runtime(
+            "python3".to_string(),
+            code.clone(),
+            3,
+            7,
+            Some("sample.py".to_string()),
+            None,
+            "goto".to_string(),
+            Some("definition".to_string()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(len_res.locations.len(), 1);
+        assert!(len_res.locations[0].file_path.ends_with("builtins.pyi"));
+        assert!(len_res.locations[0].line > 1);
+        assert!(len_res.locations[0].preview.starts_with("def len("));
+
+        // Stdlib `json.dumps` resolves directly to Python's stdlib json/__init__.py
+        let json_res = analyze_python_runtime(
+            "python3".to_string(),
+            code,
+            4,
+            7,
+            Some("sample.py".to_string()),
+            None,
+            "goto".to_string(),
+            Some("declaration".to_string()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(json_res.locations.len(), 1);
+        assert!(json_res.locations[0].file_path.ends_with(".py"));
+        assert!(json_res.locations[0].preview.contains("def dumps"));
+    }
+
+    #[tokio::test]
+    async fn runtime_analyzer_reports_syntax_errors_and_warnings() {
+        let warn_code = "import os\n\ndef f():\n    unused_var = 1\n    try:\n        return 5\n    except:\n        return 0\n".to_string();
+        let warn_res = analyze_python_runtime(
+            "python3".to_string(),
+            warn_code,
+            1,
+            0,
+            Some("warn.py".to_string()),
+            None,
+            "diagnostics".to_string(),
+            None,
+        )
+        .await
+        .unwrap();
+
+        assert!(warn_res.diagnostics.iter().any(|d| d.severity == "warning" && d.message.contains("os")));
+        assert!(warn_res.diagnostics.iter().any(|d| d.severity == "warning" && d.message.contains("unused_var")));
+        assert!(warn_res.diagnostics.iter().any(|d| d.severity == "warning" && d.message.contains("except")));
+
+        let err_res = analyze_python_runtime(
+            "python3".to_string(),
+            "def broken(:\n    pass\n".to_string(),
+            1,
+            0,
+            Some("err.py".to_string()),
+            None,
+            "diagnostics".to_string(),
+            None,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(err_res.diagnostics.len(), 1);
+        assert_eq!(err_res.diagnostics[0].severity, "error");
     }
 }

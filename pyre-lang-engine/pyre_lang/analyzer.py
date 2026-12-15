@@ -22,11 +22,14 @@ import ast
 import builtins
 import importlib
 import inspect
+import io
 import json
 import keyword
 import os
 import re
 import sys
+import tempfile
+import tokenize
 from typing import Any
 
 
@@ -207,9 +210,11 @@ def _collect_ast_symbols(
 ) -> dict[str, Any]:
     """Collect imports, local functions, classes, methods, and inferred variable types."""
     imports: dict[str, str] = {}
+    import_locs: dict[str, tuple[int, int]] = {}
     functions: dict[str, dict[str, Any]] = {}
     classes: dict[str, dict[str, Any]] = {}
     variables: dict[str, str | None] = {}  # var_name -> inferred type/module expression
+    var_locs: dict[str, tuple[int, int]] = {}
 
     if tree is not None:
         for node in tree.body:
@@ -217,6 +222,7 @@ def _collect_ast_symbols(
                 for alias in node.names:
                     local_name = alias.asname or alias.name.split(".")[0]
                     imports[local_name] = alias.name.split(".")[0] if not alias.asname else alias.name
+                    import_locs[local_name] = (node.lineno, node.col_offset)
             elif isinstance(node, ast.ImportFrom):
                 if node.module:
                     for alias in node.names:
@@ -224,14 +230,22 @@ def _collect_ast_symbols(
                             continue
                         local_name = alias.asname or alias.name
                         imports[local_name] = f"{node.module}.{alias.name}"
+                        import_locs[local_name] = (node.lineno, node.col_offset)
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                functions[node.name] = _extract_ast_function(node)
+                finfo = _extract_ast_function(node)
+                finfo["line"] = node.lineno
+                finfo["col"] = node.col_offset
+                functions[node.name] = finfo
             elif isinstance(node, ast.ClassDef):
                 methods: dict[str, dict[str, Any]] = {}
                 attrs: dict[str, str | None] = {}
+                attr_locs: dict[str, tuple[int, int]] = {}
                 for item in node.body:
                     if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                        methods[item.name] = _extract_ast_function(item, skip_self=True)
+                        minfo = _extract_ast_function(item, skip_self=True)
+                        minfo["line"] = item.lineno
+                        minfo["col"] = item.col_offset
+                        methods[item.name] = minfo
                         for sub in ast.walk(item):
                             if isinstance(sub, ast.Assign):
                                 for tgt in sub.targets:
@@ -241,23 +255,30 @@ def _collect_ast_symbols(
                                         and tgt.value.id == "self"
                                     ):
                                         attrs[tgt.attr] = _infer_expr_type(sub.value)
+                                        attr_locs[tgt.attr] = (tgt.lineno, tgt.col_offset)
                     elif isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
                         attrs[item.target.id] = _safe_unparse(item.annotation)
+                        attr_locs[item.target.id] = (item.lineno, item.col_offset)
                 classes[node.name] = {
                     "doc": ast.get_docstring(node) or "",
                     "methods": methods,
                     "attrs": attrs,
+                    "attr_locs": attr_locs,
                     "bases": [_safe_unparse(b) for b in node.bases],
+                    "line": node.lineno,
+                    "col": node.col_offset,
                 }
             elif isinstance(node, ast.Assign):
                 inferred = _infer_expr_type(node.value)
                 for tgt in node.targets:
                     if isinstance(tgt, ast.Name):
                         variables[tgt.id] = inferred
+                        var_locs[tgt.id] = (tgt.lineno, tgt.col_offset)
             elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
                 variables[node.target.id] = _safe_unparse(node.annotation) or _infer_expr_type(
                     node.value
                 )
+                var_locs[node.target.id] = (node.lineno, node.col_offset)
     else:
         # Regex fallback when file has syntax errors elsewhere
         for line_txt in code.splitlines():
@@ -286,9 +307,11 @@ def _collect_ast_symbols(
 
     return {
         "imports": imports,
+        "import_locs": import_locs,
         "functions": functions,
         "classes": classes,
         "variables": variables,
+        "var_locs": var_locs,
     }
 
 
@@ -398,10 +421,18 @@ def _resolve_dotted_object(
     if root in symbols["variables"]:
         inferred = symbols["variables"][root]
         if inferred:
-            if inferred in BUILTIN_TYPES and not rest:
-                return BUILTIN_TYPES[inferred], None
-            if inferred in symbols["classes"] and not rest:
-                return None, inferred
+            if inferred in BUILTIN_TYPES:
+                obj: Any = BUILTIN_TYPES[inferred]
+                for attr in rest:
+                    obj = getattr(obj, attr, None)
+                    if obj is None:
+                        break
+                if obj is not None:
+                    return obj, None
+            if inferred in symbols["classes"]:
+                if not rest:
+                    return None, inferred
+                return None, f"{inferred}.{rest[0]}"
             # e.g. inferred == "Path" or "np.array"
             inf_parts = inferred.split(".")
             inf_root = symbols["imports"].get(inf_parts[0], inf_parts[0])
@@ -740,23 +771,712 @@ def _resolve_symbol_doc(expr: str, symbols: dict[str, Any]) -> dict[str, Any] | 
     return None
 
 
+def _collect_loaded_names(node: ast.AST) -> set[str]:
+    names: set[str] = set()
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load):
+            names.add(sub.id)
+    return names
+
+
+def _check_block_unreachable(stmts: list[ast.stmt], warnings: list[dict[str, Any]]) -> None:
+    for idx, stmt in enumerate(stmts):
+        if isinstance(stmt, (ast.Return, ast.Raise, ast.Break, ast.Continue)) and idx + 1 < len(stmts):
+            nxt = stmts[idx + 1]
+            warnings.append({
+                "line": nxt.lineno,
+                "col": max(0, nxt.col_offset),
+                "end_line": getattr(nxt, "end_lineno", nxt.lineno) or nxt.lineno,
+                "end_col": max(1, getattr(nxt, "end_col_offset", nxt.col_offset + 6) or (nxt.col_offset + 6)),
+                "message": "Unreachable code after control-flow statement",
+                "severity": "warning",
+            })
+            break
+        # Recurse into child statement blocks
+        for attr in ("body", "orelse", "finalbody"):
+            child = getattr(stmt, attr, None)
+            if isinstance(child, list) and child:
+                _check_block_unreachable(child, warnings)
+        if isinstance(stmt, ast.Try):
+            for handler in stmt.handlers:
+                _check_block_unreachable(handler.body, warnings)
+
+
 def _check_diagnostics(code: str, file_path: str | None) -> list[dict[str, Any]]:
+    diagnostics: list[dict[str, Any]] = []
     try:
         compile(code, file_path or "<buffer>", "exec")
-        return []
     except SyntaxError as exc:
-        return [
-            {
-                "line": exc.lineno or 1,
-                "col": max(0, (exc.offset or 1) - 1),
-                "end_line": exc.end_lineno or exc.lineno or 1,
-                "end_col": max(0, (exc.end_offset or (exc.offset or 1) + 1) - 1),
-                "message": exc.msg or "SyntaxError",
-                "severity": "error",
-            }
-        ]
+        diagnostics.append({
+            "line": exc.lineno or 1,
+            "col": max(0, (exc.offset or 1) - 1),
+            "end_line": exc.end_lineno or exc.lineno or 1,
+            "end_col": max(0, (exc.end_offset or (exc.offset or 1) + 1) - 1),
+            "message": exc.msg or "SyntaxError",
+            "severity": "error",
+        })
+        return diagnostics
     except Exception:
+        return diagnostics
+
+    try:
+        tree = ast.parse(code)
+    except Exception:
+        return diagnostics
+
+    lines = code.splitlines()
+
+    # Collect __all__ exports if defined
+    all_exports: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "__all__":
+                    if isinstance(node.value, (ast.List, ast.Tuple, ast.Set)):
+                        for elt in node.value.elts:
+                            if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                                all_exports.add(elt.value)
+
+    # 1. Unused module-level imports
+    loaded_global = _collect_loaded_names(tree)
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                local_name = alias.asname or alias.name.split(".")[0]
+                if (
+                    local_name
+                    and not local_name.startswith("_")
+                    and local_name not in all_exports
+                    and local_name not in loaded_global
+                ):
+                    ln_txt = lines[node.lineno - 1] if 1 <= node.lineno <= len(lines) else ""
+                    idx = ln_txt.find(local_name)
+                    c_start = idx if idx >= 0 else node.col_offset
+                    diagnostics.append({
+                        "line": node.lineno,
+                        "col": c_start,
+                        "end_line": node.lineno,
+                        "end_col": c_start + len(local_name),
+                        "message": f"Unused import '{local_name}'",
+                        "severity": "warning",
+                    })
+        elif isinstance(node, ast.ImportFrom):
+            if node.module == "__future__":
+                continue
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                local_name = alias.asname or alias.name
+                if (
+                    local_name
+                    and not local_name.startswith("_")
+                    and local_name not in all_exports
+                    and local_name not in loaded_global
+                ):
+                    ln_txt = lines[node.lineno - 1] if 1 <= node.lineno <= len(lines) else ""
+                    idx = ln_txt.find(local_name)
+                    c_start = idx if idx >= 0 else node.col_offset
+                    diagnostics.append({
+                        "line": node.lineno,
+                        "col": c_start,
+                        "end_line": node.lineno,
+                        "end_col": c_start + len(local_name),
+                        "message": f"Unused import '{local_name}' from '{node.module or ''}'",
+                        "severity": "warning",
+                    })
+
+    # 2. Walk AST for local warnings (unused locals, bare except, mutable defaults, duplicate dict keys)
+    _check_block_unreachable(tree.body, diagnostics)
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            # Mutable default arguments
+            all_defaults = list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None]
+            for dflt in all_defaults:
+                if isinstance(dflt, (ast.List, ast.Dict, ast.Set)):
+                    diagnostics.append({
+                        "line": dflt.lineno,
+                        "col": max(0, dflt.col_offset),
+                        "end_line": getattr(dflt, "end_lineno", dflt.lineno) or dflt.lineno,
+                        "end_col": getattr(dflt, "end_col_offset", dflt.col_offset + 2) or (dflt.col_offset + 2),
+                        "message": f"Mutable default argument in function '{node.name}'",
+                        "severity": "warning",
+                    })
+
+            # Unused local variables inside function (direct function body/nested blocks, skipping nested defs)
+            fn_loads: set[str] = set()
+            assigned: dict[str, tuple[int, int, int]] = {}
+            has_global_or_nonlocal: set[str] = set()
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Name):
+                    if isinstance(sub.ctx, (ast.Load, ast.Del)):
+                        fn_loads.add(sub.id)
+                    elif isinstance(sub.ctx, ast.Store):
+                        # Only record direct simple assignments; skip tuple-unpacked/loop vars cleanly if named '_'
+                        if not sub.id.startswith("_") and sub.id not in assigned:
+                            assigned[sub.id] = (
+                                sub.lineno,
+                                max(0, sub.col_offset),
+                                getattr(sub, "end_col_offset", sub.col_offset + len(sub.id)) or (sub.col_offset + len(sub.id)),
+                            )
+                elif isinstance(sub, (ast.Global, ast.Nonlocal)):
+                    has_global_or_nonlocal.update(sub.names)
+
+            for vname, (ln, c0, c1) in assigned.items():
+                if vname in has_global_or_nonlocal:
+                    continue
+                if vname not in fn_loads:
+                    diagnostics.append({
+                        "line": ln,
+                        "col": c0,
+                        "end_line": ln,
+                        "end_col": c1,
+                        "message": f"Local variable '{vname}' is assigned but never used",
+                        "severity": "warning",
+                    })
+
+        elif isinstance(node, ast.ExceptHandler) and node.type is None:
+            diagnostics.append({
+                "line": node.lineno,
+                "col": max(0, node.col_offset),
+                "end_line": node.lineno,
+                "end_col": max(0, node.col_offset) + 7,
+                "message": "Bare 'except:' catches BaseException; consider 'except Exception:'",
+                "severity": "warning",
+            })
+
+        elif isinstance(node, ast.Dict):
+            seen_keys: set[Any] = set()
+            for k in node.keys:
+                if isinstance(k, ast.Constant):
+                    key_id = (type(k.value), k.value)
+                    if key_id in seen_keys:
+                        diagnostics.append({
+                            "line": k.lineno,
+                            "col": max(0, k.col_offset),
+                            "end_line": getattr(k, "end_lineno", k.lineno) or k.lineno,
+                            "end_col": getattr(k, "end_col_offset", k.col_offset + 3) or (k.col_offset + 3),
+                            "message": f"Duplicate dictionary key {k.value!r}",
+                            "severity": "warning",
+                        })
+                    else:
+                        seen_keys.add(key_id)
+
+    diagnostics.sort(key=lambda d: (d["line"], d["col"], 0 if d["severity"] == "error" else 1))
+    return diagnostics
+
+
+def _extract_symbol_at(code: str, line: int, col: int) -> tuple[str, str]:
+    """Return (dotted_expr, leaf_identifier) at the given 1-based line & 0-based col."""
+    lines = code.splitlines()
+    cur_line = lines[line - 1] if 1 <= line <= len(lines) else ""
+    before = cur_line[:col]
+    after = cur_line[col:]
+    left_m = re.search(r"([A-Za-z_][\w.]*)$", before)
+    right_m = re.match(r"^([A-Za-z_]\w*)", after)
+    dotted = ""
+    if left_m:
+        dotted = left_m.group(1) + (right_m.group(1) if right_m else "")
+    elif right_m:
+        dotted = right_m.group(1)
+
+    leaf_left = re.search(r"([A-Za-z_]\w*)$", before)
+    leaf = (leaf_left.group(1) if leaf_left else "") + (right_m.group(1) if right_m else "")
+    return dotted, leaf
+
+
+def _iter_project_python_files(
+    project_root: str | None, current_file: str | None, max_files: int = 500
+) -> list[str]:
+    files: list[str] = []
+    if current_file and os.path.isfile(current_file):
+        files.append(os.path.abspath(current_file))
+    if not project_root or not os.path.isdir(project_root):
+        return files
+    ignore = {".git", ".venv", "venv", "env", "node_modules", "__pycache__", "target", "dist", "build"}
+    for root, dirs, filenames in os.walk(project_root):
+        dirs[:] = [d for d in dirs if d not in ignore and not d.startswith(".")]
+        for fname in filenames:
+            if fname.endswith((".py", ".pyi")):
+                full = os.path.abspath(os.path.join(root, fname))
+                if full not in files:
+                    files.append(full)
+                    if len(files) >= max_files:
+                        return files
+    return files
+
+
+def _make_location(
+    file_path: str,
+    line_num: int,
+    col_num: int,
+    kind: str,
+    project_root: str | None = None,
+    preview: str | None = None,
+) -> dict[str, Any]:
+    rel = file_path
+    if project_root:
+        try:
+            rel = os.path.relpath(file_path, project_root)
+        except Exception:
+            rel = file_path
+    if preview is None and os.path.isfile(file_path):
+        try:
+            with open(file_path, "r", encoding="utf-8", errors="replace") as fh:
+                all_lines = fh.read().splitlines()
+                if 1 <= line_num <= len(all_lines):
+                    preview = all_lines[line_num - 1].strip()
+        except Exception:
+            preview = ""
+    return {
+        "file_path": file_path,
+        "relative_path": rel,
+        "line": line_num,
+        "col": col_num,
+        "kind": kind,
+        "preview": (preview or "")[:180],
+    }
+
+
+def _find_references_in_text(
+    text: str, symbol_name: str, file_path: str, project_root: str | None
+) -> list[dict[str, Any]]:
+    refs: list[dict[str, Any]] = []
+    if not symbol_name:
+        return refs
+    lines = text.splitlines()
+    try:
+        tokens = tokenize.generate_tokens(io.StringIO(text).readline)
+        for tok in tokens:
+            if tok.type == tokenize.NAME and tok.string == symbol_name:
+                lnum, cnum = tok.start
+                preview = lines[lnum - 1].strip() if 1 <= lnum <= len(lines) else ""
+                refs.append({
+                    "file_path": file_path,
+                    "relative_path": (
+                        os.path.relpath(file_path, project_root)
+                        if project_root and file_path.startswith(os.path.abspath(project_root))
+                        else file_path
+                    ),
+                    "line": lnum,
+                    "col": cnum,
+                    "kind": "reference",
+                    "preview": preview[:180],
+                })
+    except Exception:
+        pattern = re.compile(rf"\b{re.escape(symbol_name)}\b")
+        for idx, ltxt in enumerate(lines, start=1):
+            for m in pattern.finditer(ltxt):
+                refs.append({
+                    "file_path": file_path,
+                    "relative_path": file_path,
+                    "line": idx,
+                    "col": m.start(),
+                    "kind": "reference",
+                    "preview": ltxt.strip()[:180],
+                })
+    return refs
+
+
+def _stub_cache_dir() -> str:
+    py_tag = f"py{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}-v2"
+    candidates = [
+        os.path.join(os.path.expanduser("~"), ".pyre-ide", "python_stubs", py_tag),
+        os.path.join(tempfile.gettempdir(), "pyre-ide-stubs", py_tag),
+    ]
+    for base in candidates:
+        try:
+            os.makedirs(base, exist_ok=True)
+            probe = os.path.join(base, ".write_test")
+            with open(probe, "w", encoding="utf-8") as fh:
+                fh.write("")
+            os.remove(probe)
+            return base
+        except Exception:
+            continue
+    return tempfile.gettempdir()
+
+
+def _render_stub_callable(name: str, obj: Any, indent: str = "", self_param: bool = False) -> list[str]:
+    meta = _extract_runtime_metadata(obj, name)
+    params = meta.get("params") or []
+    sig_parts: list[str] = ["self"] if self_param else []
+    seen_kw = False
+    for p in params:
+        pname = p["name"]
+        if pname in ("/", "*"):
+            continue
+        if pname == "self" and self_param:
+            continue
+        clean_pname = pname.lstrip("*")
+        if not clean_pname.isidentifier() or keyword.iskeyword(clean_pname):
+            continue
+        piece = pname
+        if p.get("annotation"):
+            ann = str(p["annotation"]).strip()
+            if ann and "<" not in ann and "\n" not in ann:
+                piece += f": {ann}"
+        if p.get("default") is not None:
+            df = str(p["default"]).strip()
+            if "<" in df or "\n" in df or len(df) > 40:
+                df = "..."
+            piece += f" = {df}"
+        if p.get("kind") == "keyword_only" and not seen_kw and not any(x.startswith("*") for x in sig_parts):
+            sig_parts.append("*")
+            seen_kw = True
+        sig_parts.append(piece)
+
+    ret = meta.get("return_type") or "Any"
+    if not isinstance(ret, str) or "<" in ret or "\n" in ret:
+        ret = "Any"
+    lines = [f"{indent}def {name}({', '.join(sig_parts)}) -> {ret}:"]
+    doc = (meta.get("doc") or "").strip()
+    if doc:
+        safe_doc = doc.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+        lines.append(f'{indent}    """')
+        for dline in safe_doc.splitlines():
+            lines.append(f"{indent}    {dline}".rstrip())
+        lines.append(f'{indent}    """')
+    lines.append(f"{indent}    ...")
+    lines.append("")
+    return lines
+
+
+def _generate_module_stub(mod_name: str, mod_obj: Any) -> tuple[str, dict[str, int]]:
+    """
+    Generate or load a Python .pyi stub file for built-in / C-extension modules
+    (like builtins, math, sys) and return (stub_path, symbol_line_map).
+    """
+    safe_name = re.sub(r"[^A-Za-z0-9_.]", "_", mod_name or "builtins")
+    stub_path = os.path.join(_stub_cache_dir(), f"{safe_name}.pyi")
+
+    if not os.path.isfile(stub_path):
+        out_lines: list[str] = [
+            f'"""Runtime Python stub definitions for `{mod_name}` (Python {sys.version.split()[0]})."""',
+            "",
+            "from typing import Any",
+            "",
+        ]
+        try:
+            names = sorted(dir(mod_obj))
+        except Exception:
+            names = []
+
+        # Constants / simple values first, then functions, then classes
+        for attr_name in names:
+            if not attr_name.isidentifier() or keyword.iskeyword(attr_name):
+                continue
+            if attr_name.startswith("__") and attr_name not in ("__build_class__",):
+                continue
+            try:
+                val = getattr(mod_obj, attr_name)
+            except Exception:
+                continue
+            if inspect.ismodule(val):
+                continue
+            if inspect.isclass(val):
+                doc = ""
+                try:
+                    doc = (inspect.getdoc(val) or "").strip()
+                except Exception:
+                    pass
+                out_lines.append(f"class {attr_name}:")
+                if doc:
+                    safe_doc = doc.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+                    out_lines.append('    """')
+                    for dline in safe_doc.splitlines():
+                        out_lines.append(f"    {dline}".rstrip())
+                    out_lines.append('    """')
+                method_count = 0
+                for mname in sorted(dir(val)):
+                    if not mname.isidentifier() or keyword.iskeyword(mname):
+                        continue
+                    if mname.startswith("_") and mname not in ("__init__", "__len__", "__iter__", "__next__", "__getitem__", "__setitem__", "__contains__", "__str__", "__repr__"):
+                        continue
+                    try:
+                        mval = inspect.getattr_static(val, mname)
+                    except Exception:
+                        continue
+                    if callable(mval) or inspect.ismethoddescriptor(mval) or inspect.isroutine(mval):
+                        out_lines.extend(_render_stub_callable(mname, mval, indent="    ", self_param=True))
+                        method_count += 1
+                if method_count == 0 and not doc:
+                    out_lines.append("    ...")
+                out_lines.append("")
+            elif callable(val) or inspect.isbuiltin(val) or inspect.isroutine(val):
+                out_lines.extend(_render_stub_callable(attr_name, val, indent="", self_param=False))
+            else:
+                tname = type(val).__name__
+                out_lines.append(f"{attr_name}: {tname}")
+
+        out_lines.append("")
+        try:
+            with open(stub_path, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(out_lines))
+        except Exception:
+            pass
+
+    line_map: dict[str, int] = {}
+    try:
+        src = open(stub_path, "r", encoding="utf-8", errors="replace").read()
+        try:
+            tree = ast.parse(src)
+            for node in tree.body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    line_map[node.name] = node.lineno
+                    if isinstance(node, ast.ClassDef):
+                        for sub in node.body:
+                            if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                                line_map[f"{node.name}.{sub.name}"] = sub.lineno
+                elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                    line_map[node.target.id] = node.lineno
+        except SyntaxError:
+            cur_cls: str | None = None
+            for idx, ltxt in enumerate(src.splitlines(), start=1):
+                m_top = re.match(r"^(?:class|def)\s+([A-Za-z_]\w*)\b", ltxt)
+                if m_top:
+                    sym = m_top.group(1)
+                    line_map[sym] = idx
+                    cur_cls = sym if ltxt.startswith("class ") else None
+                    continue
+                m_sub = re.match(r"^    def\s+([A-Za-z_]\w*)\b", ltxt)
+                if m_sub and cur_cls:
+                    line_map[f"{cur_cls}.{m_sub.group(1)}"] = idx
+    except Exception:
+        pass
+
+    return stub_path, line_map
+
+
+def _resolve_external_object_location(
+    obj: Any, dotted: str, project_root: str | None
+) -> dict[str, Any] | None:
+    """Resolve an imported or builtin runtime Python object to its real .py or .pyi stub file."""
+    try:
+        target_obj = inspect.unwrap(obj)
+    except Exception:
+        target_obj = obj
+
+    # 1. Try real Python source file first (.py on disk: stdlib, site-packages, project)
+    src_candidates: list[Any] = [target_obj, obj]
+    owner_cls = getattr(target_obj, "__objclass__", None)
+    if owner_cls is not None:
+        src_candidates.append(owner_cls)
+
+    for candidate in src_candidates:
+        try:
+            src_file = inspect.getsourcefile(candidate)
+            if not src_file:
+                f = inspect.getfile(candidate)
+                if f and f.endswith((".py", ".pyi")) and os.path.isfile(f):
+                    src_file = f
+            if src_file and os.path.isfile(src_file):
+                try:
+                    _, start_line = inspect.getsourcelines(candidate)
+                except Exception:
+                    start_line = 1
+                return _make_location(
+                    os.path.abspath(src_file),
+                    max(1, start_line),
+                    0,
+                    "definition",
+                    project_root,
+                )
+        except Exception:
+            continue
+
+    # 2. C-builtin / frozen module / C method descriptor -> materialize readable .pyi stub file
+    mod_name: str | None = None
+    symbol_key: str = dotted.split(".")[-1]
+
+    if inspect.ismodule(target_obj):
+        mod_name = getattr(target_obj, "__name__", None) or dotted
+        mod_obj = target_obj
+        symbol_key = ""
+    elif owner_cls is not None:
+        mod_name = getattr(owner_cls, "__module__", None) or "builtins"
+        mod_obj = sys.modules.get(mod_name) or _import_and_traverse(mod_name) or builtins
+        symbol_key = f"{getattr(owner_cls, '__name__', '')}.{getattr(target_obj, '__name__', dotted.split('.')[-1])}"
+    else:
+        mod_name = getattr(target_obj, "__module__", None)
+        if not mod_name and hasattr(builtins, symbol_key):
+            mod_name = "builtins"
+        if not mod_name and "." in dotted:
+            mod_name = dotted.rsplit(".", 1)[0]
+        if not mod_name:
+            mod_name = "builtins"
+        mod_obj = sys.modules.get(mod_name) or _import_and_traverse(mod_name) or builtins
+        if hasattr(target_obj, "__name__"):
+            symbol_key = target_obj.__name__
+
+    if mod_obj is not None:
+        stub_path, line_map = _generate_module_stub(mod_name or "builtins", mod_obj)
+        line_num = line_map.get(symbol_key) or line_map.get(dotted.split(".")[-1]) or 1
+        return _make_location(stub_path, line_num, 0, "definition", project_root)
+
+    return None
+
+
+def _resolve_goto(
+    code: str,
+    line: int,
+    col: int,
+    file_path: str | None,
+    project_root: str | None,
+    goto_kind: str,
+    symbols: dict[str, Any],
+) -> list[dict[str, Any]]:
+    dotted, leaf = _extract_symbol_at(code, line, col)
+    if not dotted and not leaf:
         return []
+
+    cur_file = os.path.abspath(file_path) if file_path else "<buffer>"
+    lines = code.splitlines()
+
+    if goto_kind == "references":
+        target_name = leaf or dotted.split(".")[-1]
+        all_refs = _find_references_in_text(code, target_name, cur_file, project_root)
+        for fpath in _iter_project_python_files(project_root, file_path):
+            if fpath == cur_file:
+                continue
+            try:
+                with open(fpath, "r", encoding="utf-8", errors="replace") as fh:
+                    ftext = fh.read()
+                if target_name in ftext:
+                    all_refs.extend(_find_references_in_text(ftext, target_name, fpath, project_root))
+            except Exception:
+                continue
+            if len(all_refs) >= 250:
+                break
+        return all_refs[:250]
+
+    if goto_kind == "implementation":
+        target_name = leaf or dotted.split(".")[-1]
+        impls: list[dict[str, Any]] = []
+        for fpath in _iter_project_python_files(project_root, file_path):
+            try:
+                src = code if fpath == cur_file else open(fpath, "r", encoding="utf-8", errors="replace").read()
+                ftree = ast.parse(src)
+                flines = src.splitlines()
+                for node in ast.walk(ftree):
+                    if isinstance(node, ast.ClassDef):
+                        base_names = [_safe_unparse(b) or "" for b in node.bases]
+                        if any(b.split(".")[-1] == target_name for b in base_names):
+                            impls.append(_make_location(
+                                fpath, node.lineno, node.col_offset, "subclass", project_root,
+                                flines[node.lineno - 1].strip() if node.lineno <= len(flines) else ""
+                            ))
+                        for item in node.body:
+                            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name == target_name:
+                                impls.append(_make_location(
+                                    fpath, item.lineno, item.col_offset, "method", project_root,
+                                    flines[item.lineno - 1].strip() if item.lineno <= len(flines) else ""
+                                ))
+            except Exception:
+                continue
+        if impls:
+            return impls[:100]
+
+    # Definition / Declaration (fallback for Implementation too)
+    parts = [p for p in dotted.split(".") if p]
+    target = leaf or (parts[-1] if parts else "")
+
+    # 1. `self.attr` / `self.method`
+    if len(parts) >= 2 and parts[0] == "self":
+        member = parts[1]
+        for cname, cinfo in symbols["classes"].items():
+            if member in cinfo["methods"]:
+                m = cinfo["methods"][member]
+                return [_make_location(
+                    cur_file, m["line"], m["col"], "method", project_root,
+                    lines[m["line"] - 1].strip() if m["line"] <= len(lines) else ""
+                )]
+            if member in cinfo.get("attr_locs", {}):
+                ln, cl = cinfo["attr_locs"][member]
+                return [_make_location(
+                    cur_file, ln, cl, "attribute", project_root,
+                    lines[ln - 1].strip() if ln <= len(lines) else ""
+                )]
+
+    # 2. Local AST functions / classes / variables (and imports for "declaration")
+    if target in symbols["functions"]:
+        f = symbols["functions"][target]
+        return [_make_location(
+            cur_file, f["line"], f["col"], "function", project_root,
+            lines[f["line"] - 1].strip() if f["line"] <= len(lines) else ""
+        )]
+    if target in symbols["classes"]:
+        c = symbols["classes"][target]
+        return [_make_location(
+            cur_file, c["line"], c["col"], "class", project_root,
+            lines[c["line"] - 1].strip() if c["line"] <= len(lines) else ""
+        )]
+    # 3. Runtime object source resolution (imported modules, stdlib, packages, builtins)
+    obj, local_cls = _resolve_dotted_object(dotted, symbols)
+    if local_cls and "." in local_cls:
+        cname, mname = local_cls.split(".", 1)
+        if cname in symbols["classes"]:
+            cinfo = symbols["classes"][cname]
+            if mname in cinfo["methods"]:
+                m = cinfo["methods"][mname]
+                return [_make_location(
+                    cur_file, m["line"], m["col"], "method", project_root,
+                    lines[m["line"] - 1].strip() if m["line"] <= len(lines) else ""
+                )]
+            if mname in cinfo.get("attr_locs", {}):
+                ln, cl = cinfo["attr_locs"][mname]
+                return [_make_location(
+                    cur_file, ln, cl, "attribute", project_root,
+                    lines[ln - 1].strip() if ln <= len(lines) else ""
+                )]
+    elif local_cls and local_cls in symbols["classes"]:
+        c = symbols["classes"][local_cls]
+        return [_make_location(
+            cur_file, c["line"], c["col"], "class", project_root,
+            lines[c["line"] - 1].strip() if c["line"] <= len(lines) else ""
+        )]
+
+    if obj is not None:
+        ext_loc = _resolve_external_object_location(obj, dotted, project_root)
+        if ext_loc is not None:
+            return [ext_loc]
+
+    # 3b. Import line fallback if target was an unresolvable import
+    if goto_kind == "declaration" and target in symbols.get("import_locs", {}):
+        ln, cl = symbols["import_locs"][target]
+        return [_make_location(
+            cur_file, ln, cl, "import", project_root,
+            lines[ln - 1].strip() if ln <= len(lines) else ""
+        )]
+
+    # 4. Local variable assignment fallback
+    if target in symbols.get("var_locs", {}):
+        ln, cl = symbols["var_locs"][target]
+        return [_make_location(
+            cur_file, ln, cl, "variable", project_root,
+            lines[ln - 1].strip() if ln <= len(lines) else ""
+        )]
+
+    # 5. Cross-project AST definition scan for symbol name
+    for fpath in _iter_project_python_files(project_root, file_path):
+        if fpath == cur_file:
+            continue
+        try:
+            src = open(fpath, "r", encoding="utf-8", errors="replace").read()
+            if target not in src:
+                continue
+            ftree = ast.parse(src)
+            flines = src.splitlines()
+            for node in ftree.body:
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name == target:
+                    return [_make_location(
+                        fpath, node.lineno, node.col_offset, "definition", project_root,
+                        flines[node.lineno - 1].strip() if node.lineno <= len(flines) else ""
+                    )]
+        except Exception:
+            continue
+
+    return []
 
 
 def analyze_request(req: dict[str, Any]) -> dict[str, Any]:
@@ -766,6 +1486,7 @@ def analyze_request(req: dict[str, Any]) -> dict[str, Any]:
     file_path: str | None = req.get("file_path")
     project_root: str | None = req.get("project_root")
     mode: str = req.get("mode", "complete")
+    goto_kind: str = req.get("goto_kind", "definition")
 
     _setup_sys_path(file_path, project_root)
 
@@ -774,6 +1495,11 @@ def analyze_request(req: dict[str, Any]) -> dict[str, Any]:
 
     tree = _parse_ast_tolerant(code, line)
     symbols = _collect_ast_symbols(tree, code)
+
+    if mode == "goto":
+        return {
+            "locations": _resolve_goto(code, line, col, file_path, project_root, goto_kind, symbols)
+        }
 
     lines = code.splitlines()
     cur_line = lines[line - 1] if 1 <= line <= len(lines) else ""
