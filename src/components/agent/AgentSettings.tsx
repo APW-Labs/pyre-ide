@@ -5,7 +5,9 @@ import { Octicon } from "../Octicon";
 import {
   AgentConfig,
   AgentProfile,
+  contextWindowOf,
   InstructionFiles,
+  ModelInfo,
   PermissionMode,
   PROVIDER_PRESETS,
 } from "./types";
@@ -40,12 +42,10 @@ export const AgentSettings: React.FC<AgentSettingsProps> = ({
   const selected = config.profiles.find((p) => p.id === selectedId) ?? null;
   const [draft, setDraft] = useState<AgentProfile | null>(selected);
   const [keyInput, setKeyInput] = useState("");
-  const [models, setModels] = useState<string[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
 
   useEffect(() => {
     setDraft(selected);
-    setModels([]);
   }, [selectedId, config]);
 
   const dirty = Boolean(draft && selected && JSON.stringify(draft) !== JSON.stringify(selected));
@@ -75,6 +75,8 @@ export const AgentSettings: React.FC<AgentSettingsProps> = ({
       model: preset.model,
       max_tokens: 8192,
       has_key: false,
+      context_window: 0,
+      models: [],
     };
     await onSaveConfig({
       ...config,
@@ -99,9 +101,12 @@ export const AgentSettings: React.FC<AgentSettingsProps> = ({
     if (!draft) return;
     setLoadingModels(true);
     try {
-      const list = await invoke<string[]>("agent_list_models", { profile: draft, key: keyInput.trim() || null });
-      setModels(list);
-      if (list.length === 0) onNotify("The provider returned no models", "warning");
+      const list = await invoke<ModelInfo[]>("agent_list_models", { profile: draft, key: keyInput.trim() || null });
+      patch({ models: list, model: draft.model || list[0]?.id || "" });
+      onNotify(
+        list.length ? `Found ${list.length} models. Save to keep them.` : "The provider returned no models",
+        list.length ? "success" : "warning"
+      );
     } catch (err) {
       onNotify(`Could not list models: ${String(err)}`, "error");
     } finally {
@@ -190,11 +195,27 @@ export const AgentSettings: React.FC<AgentSettingsProps> = ({
                 </button>
               </div>
               <datalist id="pyre-agent-models">
-                {models.map((m) => (
-                  <option key={m} value={m} />
+                {draft.models.map((m) => (
+                  <option key={m.id} value={m.id} />
                 ))}
               </datalist>
+              <em className="pyre-agent-hint">
+                {draft.models.length
+                  ? `${draft.models.length} models available from this provider`
+                  : "Models load automatically after you save a key, or press Fetch"}
+              </em>
             </div>
+            <label className="pyre-agent-field">
+              <span>Context window (tokens)</span>
+              <input
+                className="atom-input"
+                type="number"
+                min={0}
+                value={draft.context_window || ""}
+                placeholder={`Auto: ${contextWindowOf({ ...draft, context_window: 0 }).toLocaleString()}`}
+                onChange={(e) => patch({ context_window: Math.max(0, Number(e.target.value) || 0) })}
+              />
+            </label>
             <label className="pyre-agent-field">
               <span>Max output tokens</span>
               <input

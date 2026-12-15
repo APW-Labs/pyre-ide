@@ -9,6 +9,35 @@ export interface AgentProfile {
   model: string;
   max_tokens: number;
   has_key: boolean;
+  context_window: number;
+  models: ModelInfo[];
+}
+
+export interface ModelInfo {
+  id: string;
+  context_window: number | null;
+}
+
+export interface Todo {
+  content: string;
+  status: "pending" | "in_progress" | "completed";
+}
+
+export interface SessionSummary {
+  id: string;
+  title: string;
+  updated: number;
+  turns: number;
+}
+
+export interface SessionView {
+  id: string;
+  title: string;
+  transcript: ChatItem[];
+  todos: Todo[];
+  context_tokens: number;
+  context_window: number;
+  running: boolean;
 }
 
 export interface AgentConfig {
@@ -33,14 +62,20 @@ export type AgentEvent =
   | { type: "approval"; session: string; id: string; name: string; input: Record<string, unknown> }
   | { type: "tool_end"; session: string; id: string; output: string; is_error: boolean }
   | { type: "file_changed"; session: string; path: string }
-  | { type: "usage"; session: string; input_tokens: number; output_tokens: number }
+  | { type: "workspace_changed"; session: string }
+  | { type: "todos"; session: string; todos: Todo[] }
+  | { type: "context"; session: string; used: number; window: number; output_tokens: number }
+  | { type: "compacting"; session: string }
+  | { type: "compacted"; session: string; summary: string }
+  | { type: "title"; session: string; title: string }
   | { type: "done"; session: string; stop_reason: string | null }
   | { type: "error"; session: string; message: string };
 
 export type ToolStatus = "running" | "approval" | "done" | "error";
 
 export type ChatItem =
-  | { kind: "user"; text: string }
+  | { kind: "user"; text: string; turn?: number }
+  | { kind: "compacted"; summary: string }
   | { kind: "assistant"; text: string }
   | { kind: "thinking"; text: string }
   | { kind: "error"; text: string }
@@ -50,7 +85,7 @@ export type ChatItem =
       name: string;
       input: Record<string, unknown>;
       status: ToolStatus;
-      output?: string;
+      output?: string | null;
       approvalId?: string;
     };
 
@@ -78,3 +113,36 @@ export function presetOf(permissions: AgentConfig["permissions"]): ModePreset {
   const hit = MODE_PRESETS.find((p) => p.edit === permissions.edit && p.terminal === permissions.terminal);
   return hit ? hit.value : "custom";
 }
+
+export function contextWindowOf(profile: AgentProfile | null): number {
+  if (!profile) return 0;
+  if (profile.context_window > 0) return profile.context_window;
+  const listed = profile.models?.find((m) => m.id === profile.model)?.context_window;
+  if (listed) return listed;
+  const m = profile.model.toLowerCase();
+  const table: [string, number][] = [
+    ["claude", 200_000],
+    ["gpt-4.1", 1_047_576],
+    ["gpt-5", 400_000],
+    ["gpt-4o", 128_000],
+    ["o1", 200_000],
+    ["o3", 200_000],
+    ["o4", 200_000],
+    ["gemini", 1_048_576],
+    ["deepseek", 128_000],
+    ["grok", 256_000],
+    ["kimi", 256_000],
+  ];
+  return table.find(([prefix]) => m.includes(prefix))?.[1] ?? 128_000;
+}
+
+export const SLASH_COMMANDS: { name: string; hint: string }[] = [
+  { name: "/plan", hint: "Plan first: read-only investigation and a step-by-step plan" },
+  { name: "/compact", hint: "Summarize the conversation to free up context" },
+  { name: "/init", hint: "Analyze the project and write AGENTS.md" },
+  { name: "/new", hint: "Start a new chat" },
+  { name: "/history", hint: "Browse previous chats for this project" },
+];
+
+export const INIT_PROMPT = `Analyze this codebase and create or update AGENTS.md in the project root.
+Include: what the project is, how to install, build, run and test it (exact commands), the layout of the main folders, code style and conventions you can infer, and anything an AI agent must know to work here safely. Keep it concise and accurate; read the relevant files first instead of guessing.`;
