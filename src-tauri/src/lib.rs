@@ -320,6 +320,9 @@ pub fn run() {
             agent::agent_send,
             agent::agent_cancel,
             agent::agent_reset,
+            agent::agent_compact,
+            agent::agent_load_session,
+            agent::agent_rewind,
             agent::agent_respond,
             agent::agent_list_models,
             agent::agent_instruction_files
