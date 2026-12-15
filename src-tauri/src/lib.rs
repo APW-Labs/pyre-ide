@@ -325,7 +325,10 @@ pub fn run() {
             agent::agent_rewind,
             agent::agent_respond,
             agent::agent_list_models,
-            agent::agent_instruction_files
+            agent::agent_instruction_files,
+            agent::agent_changes,
+            agent::agent_revert_file,
+            agent::mcp::agent_mcp_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

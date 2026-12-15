@@ -1,24 +1,29 @@
 pub mod config;
+pub mod mcp;
 pub mod provider;
 pub mod session;
 pub mod tools;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use tokio::sync::oneshot;
 
 use config::{PermissionMode, Profile};
-use provider::{Message, StreamEvent, ToolCall};
+use provider::{Image, Message, StreamEvent, ToolCall, ToolSpec};
 use session::{Entry, Stored, Todo, TurnMark};
-use tools::Category;
+use tools::{Category, Scope};
 
 const INSTRUCTION_FILES: &[&str] = &["AGENTS.md", "CLAUDE.md"];
 const MAX_INSTRUCTIONS: usize = 40_000;
+const MAX_MENTION_BYTES: u64 = 200_000;
 const AUTO_COMPACT_PERCENT: u64 = 85;
+const SUBAGENT_STEPS: u32 = 30;
+const TRANSIENT_RETRIES: u32 = 3;
 
 const COMPACT_PROMPT: &str = "Summarize this conversation so the work can continue in a fresh context. \
 Do not call any tools. Write plain Markdown with these sections:\n\
@@ -43,11 +48,14 @@ struct Session {
     allowed: HashSet<Category>,
     running: bool,
     task: Option<tokio::task::AbortHandle>,
+    partial_text: String,
+    partial_thinking: String,
 }
 
 struct Decision {
     allow: bool,
     always: bool,
+    remember: Option<String>,
     feedback: Option<String>,
 }
 
@@ -56,13 +64,15 @@ struct Decision {
 enum AgentEvent {
     Text { session: String, delta: String },
     Thinking { session: String, delta: String },
+    Status { session: String, message: String },
     ToolStart { session: String, id: String, name: String, input: Value },
-    Approval { session: String, id: String, name: String, input: Value },
+    ToolOutput { session: String, id: String, chunk: String },
+    Approval { session: String, id: String, name: String, input: Value, suggestion: Option<String> },
     ToolEnd { session: String, id: String, output: String, is_error: bool },
     FileChanged { session: String, path: String },
     WorkspaceChanged { session: String },
     Todos { session: String, todos: Vec<Todo> },
-    Context { session: String, used: u64, window: u64, output_tokens: u64 },
+    Context { session: String, used: u64, window: u64, output_tokens: u64, cost: f64 },
     Compacting { session: String },
     Compacted { session: String, summary: String },
     Title { session: String, title: String },
@@ -78,7 +88,18 @@ pub struct SessionView {
     todos: Vec<Todo>,
     context_tokens: u64,
     context_window: u64,
+    cost: f64,
     running: bool,
+}
+
+#[derive(Deserialize, Default)]
+pub struct EditorContext {
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    line: Option<u32>,
+    #[serde(default)]
+    selection: Option<String>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -108,6 +129,7 @@ fn view(s: &Session, context_window: u64) -> SessionView {
         todos: s.data.todos.clone(),
         context_tokens: s.data.context_tokens,
         context_window,
+        cost: s.data.cost,
         running: s.running,
     }
 }
@@ -132,22 +154,30 @@ fn global_instructions_path() -> PathBuf {
     crate::projects::home_directory().join(".pyre-ide").join("AGENTS.md")
 }
 
+fn environment(root: &Path) -> String {
+    format!(
+        "Environment:\n- OS: {}\n- Shell for run_command: {}\n- Project root: {}\n",
+        std::env::consts::OS,
+        tools::shell_name(),
+        root.display()
+    )
+}
+
 fn system_prompt(root: &Path, config: &config::AgentConfig, plan: bool) -> String {
     let mut prompt = format!(
-        "You are Pyre Agent, an autonomous coding agent inside Pyre IDE, working in the user's project.\n\n\
-         Environment:\n- OS: {os}\n- Shell for run_command: {shell}\n- Project root: {root}\n\n\
+        "You are Pyre Agent, an autonomous coding agent inside Pyre IDE, working in the user's project.\n\n{}\n\
          Guidelines:\n\
          - Explore with list_dir, find_files, search and read_file before changing anything. Read a file before editing it.\n\
          - Make the smallest change that fully solves the task and follow the project's existing style.\n\
          - Paths are relative to the project root; nothing outside it is reachable.\n\
          - Prefer edit_file for existing files; use write_file for new files or full rewrites.\n\
          - For work with three or more steps, keep a checklist with update_plan and update it as you go.\n\
+         - Use task to delegate broad codebase research to a sub-agent and keep your own context small.\n\
+         - Start servers and watchers with run_command(background=true) and stop them when done.\n\
          - After changing code, run the project's tests or checks with run_command when they exist.\n\
          - If the user rejects an action, do not retry it; adjust the plan or ask.\n\
          - Keep replies short, use Markdown, and cite code as path:line.\n",
-        os = std::env::consts::OS,
-        shell = tools::shell_name(),
-        root = root.display(),
+        environment(root)
     );
     if plan {
         prompt.push_str(
@@ -218,6 +248,85 @@ fn looks_like_overflow(message: &str) -> bool {
     .any(|needle| m.contains(needle))
 }
 
+pub fn command_allowed(allowed: &[String], command: &str) -> bool {
+    let command = command.trim();
+    if ["&&", "||", ";", "|", "`", "$(", ">", "<", "\n"].iter().any(|op| command.contains(op)) {
+        return false;
+    }
+    allowed
+        .iter()
+        .map(|p| p.trim())
+        .filter(|p| !p.is_empty())
+        .any(|p| command == p || command.starts_with(&format!("{p} ")))
+}
+
+fn command_suggestion(command: &str) -> Option<String> {
+    let words: Vec<&str> = command.split_whitespace().collect();
+    let first = *words.first()?;
+    let takes_subcommand = ["git", "npm", "pnpm", "yarn", "cargo", "go", "python", "python3", "pip", "uv", "dotnet", "docker", "make"];
+    let prefix = if takes_subcommand.contains(&first) && words.len() > 1 && !words[1].starts_with('-') {
+        format!("{first} {}", words[1])
+    } else {
+        first.to_string()
+    };
+    Some(prefix)
+}
+
+fn expand_mentions(root: &Path, text: &str) -> String {
+    let mut seen = HashSet::new();
+    let mut blocks = Vec::new();
+    for token in text.split_whitespace().filter(|t| t.starts_with('@') && t.len() > 1) {
+        let raw = token[1..].trim_end_matches([',', '.', ';', ':', ')', '!', '?']);
+        if blocks.len() >= 10 || !seen.insert(raw.to_string()) {
+            continue;
+        }
+        let Ok(path) = tools::resolve(root, raw) else { continue };
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        if meta.is_file() && meta.len() <= MAX_MENTION_BYTES {
+            if let Ok(content) = std::fs::read_to_string(&path) {
+                blocks.push(format!("<file path=\"{raw}\">\n{content}\n</file>"));
+            }
+        } else if meta.is_dir() {
+            if let Ok(entries) = std::fs::read_dir(&path) {
+                let mut names: Vec<String> = entries
+                    .filter_map(|e| e.ok())
+                    .map(|e| {
+                        let name = e.file_name().to_string_lossy().to_string();
+                        if e.path().is_dir() { format!("{name}/") } else { name }
+                    })
+                    .collect();
+                names.sort();
+                names.truncate(300);
+                blocks.push(format!("<directory path=\"{raw}\">\n{}\n</directory>", names.join("\n")));
+            }
+        }
+    }
+    if blocks.is_empty() {
+        text.to_string()
+    } else {
+        format!("{text}\n\n{}", blocks.join("\n\n"))
+    }
+}
+
+fn editor_block(root: &Path, context: &EditorContext) -> Option<String> {
+    let path = context.path.as_deref()?;
+    let rel = Path::new(path)
+        .strip_prefix(root)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| path.to_string());
+    let mut block = format!("<editor>\nThe user is viewing {rel}");
+    if let Some(line) = context.line {
+        block.push_str(&format!(" (cursor on line {line})"));
+    }
+    block.push('.');
+    if let Some(selection) = context.selection.as_deref().filter(|s| !s.trim().is_empty()) {
+        let selection: String = selection.chars().take(20_000).collect();
+        block.push_str(&format!("\nSelected text:\n```\n{selection}\n```"));
+    }
+    block.push_str("\n</editor>");
+    Some(block)
+}
+
 fn update_tool_entry(stored: &mut Stored, id: &str, status: &str, output: Option<String>) {
     if let Some(Entry::Tool { status: s, output: o, .. }) = stored
         .transcript
@@ -235,6 +344,19 @@ fn update_tool_entry(stored: &mut Stored, id: &str, status: &str, output: Option
 fn persist(s: &mut Session) {
     s.data.updated = session::now_secs();
     let _ = session::save(&s.data);
+}
+
+fn flush_partial(s: &mut Session) {
+    let thinking = std::mem::take(&mut s.partial_thinking);
+    let text = std::mem::take(&mut s.partial_text);
+    if !thinking.trim().is_empty() {
+        s.data.transcript.push(Entry::Thinking { text: thinking });
+    }
+    if !text.trim().is_empty() {
+        s.data.transcript.push(Entry::Assistant { text: format!("{text}\n\n*(stopped)*") });
+        repair_history(&mut s.data.history);
+        s.data.history.push(Message::Assistant { text, tool_calls: Vec::new(), thinking: Vec::new() });
+    }
 }
 
 struct Run {
@@ -290,6 +412,47 @@ impl Run {
         self.session.clone()
     }
 
+    fn add_cost(&self, input: u64, output: u64) -> (f64, u64) {
+        let (price_in, price_out) = self.profile.prices();
+        let cost = input as f64 * price_in / 1e6 + output as f64 * price_out / 1e6;
+        self.with_session(|s| {
+            s.data.cost += cost;
+            s.data.output_tokens += output;
+            (s.data.cost, s.data.output_tokens)
+        })
+    }
+
+    fn streaming_sink(&self) -> impl FnMut(StreamEvent) + Send + 'static {
+        let app = self.app.clone();
+        let session = self.sid();
+        let sessions = self.sessions.clone();
+        move |event: StreamEvent| {
+            let event = match event {
+                StreamEvent::Text(delta) => {
+                    if let Some(s) = lock(&sessions).get_mut(&session) {
+                        s.partial_text.push_str(&delta);
+                    }
+                    AgentEvent::Text { session: session.clone(), delta }
+                }
+                StreamEvent::Thinking(delta) => {
+                    if let Some(s) = lock(&sessions).get_mut(&session) {
+                        s.partial_thinking.push_str(&delta);
+                    }
+                    AgentEvent::Thinking { session: session.clone(), delta }
+                }
+                StreamEvent::Status(message) => AgentEvent::Status { session: session.clone(), message },
+            };
+            emit(&app, event);
+        }
+    }
+
+    async fn mcp_tools(&self, config: &config::AgentConfig) -> Vec<ToolSpec> {
+        if self.plan || config.permissions.mcp == PermissionMode::Off || config.mcp_servers.is_empty() {
+            return Vec::new();
+        }
+        mcp::sync(&config.mcp_servers).await
+    }
+
     async fn compact(&self, http: &reqwest::Client) -> Result<(), String> {
         let history = self.with_session(|s| {
             repair_history(&mut s.data.history);
@@ -310,13 +473,16 @@ impl Run {
                     }
                     Message::ToolResult { id, content: format!("{}\n[truncated]", &content[..cut]), is_error }
                 }
+                Message::User { text, images } if !images.is_empty() => {
+                    Message::user(format!("{text}\n[{} image(s) omitted]", images.len()))
+                }
                 other => other,
             })
             .collect();
-        request.push(Message::User { text: COMPACT_PROMPT.into() });
+        request.push(Message::user(COMPACT_PROMPT));
 
         let config = config::read();
-        let specs = tools::specs(&config.permissions, self.plan);
+        let specs = tools::specs(&config.permissions, if self.plan { Scope::Plan } else { Scope::Main }, &[]);
         let mut sink = |_event: StreamEvent| {};
         let turn = provider::stream_turn(
             http,
@@ -332,6 +498,7 @@ impl Run {
         if summary.is_empty() {
             return Err("Compaction returned an empty summary".into());
         }
+        let (cost, _) = self.add_cost(turn.input_tokens, turn.output_tokens);
 
         let system = system_prompt(&self.root, &config, self.plan);
         let used = self.with_session(|s| {
@@ -348,6 +515,7 @@ impl Run {
             used,
             window: self.profile.context_window(),
             output_tokens: 0,
+            cost,
         });
         Ok(())
     }
@@ -358,6 +526,7 @@ impl Run {
         let max_steps = config::read().max_steps.max(1);
         let mut stop_reason = None;
         let mut retried_overflow = false;
+        let mut transient_retries = 0;
         let mut step = 0;
 
         while step < max_steps {
@@ -374,22 +543,15 @@ impl Run {
             }
 
             let system = system_prompt(&self.root, &config, self.plan);
-            let specs = tools::specs(&config.permissions, self.plan);
-            let history = self.with_session(|s| s.data.history.clone());
+            let extra = self.mcp_tools(&config).await;
+            let specs = tools::specs(&config.permissions, if self.plan { Scope::Plan } else { Scope::Main }, &extra);
+            let history = self.with_session(|s| {
+                s.partial_text.clear();
+                s.partial_thinking.clear();
+                s.data.history.clone()
+            });
 
-            let app = self.app.clone();
-            let session = self.sid();
-            let mut sink = move |event: StreamEvent| {
-                let session = session.clone();
-                emit(
-                    &app,
-                    match event {
-                        StreamEvent::Text(delta) => AgentEvent::Text { session, delta },
-                        StreamEvent::Thinking(delta) => AgentEvent::Thinking { session, delta },
-                    },
-                );
-            };
-
+            let mut sink = self.streaming_sink();
             let turn = match provider::stream_turn(
                 &http,
                 &self.profile,
@@ -412,27 +574,48 @@ impl Run {
                     }
                     continue;
                 }
+                Err(message) if provider::is_transient(&message) && transient_retries < TRANSIENT_RETRIES => {
+                    transient_retries += 1;
+                    step -= 1;
+                    let wait = 5 * transient_retries as u64;
+                    self.with_session(|s| {
+                        s.partial_text.clear();
+                        s.partial_thinking.clear();
+                    });
+                    self.emit(AgentEvent::Status {
+                        session: self.sid(),
+                        message: format!("{message}. Retrying in {wait}s"),
+                    });
+                    tokio::time::sleep(Duration::from_secs(wait)).await;
+                    continue;
+                }
                 Err(message) => {
+                    self.with_session(flush_partial);
                     self.fail(message);
                     stop_reason = Some("error".into());
                     break;
                 }
             };
+            transient_retries = 0;
 
             let used = if turn.input_tokens > 0 {
                 turn.input_tokens + turn.output_tokens
             } else {
                 estimate_tokens(&system, &history) + (turn.text.len() / 4) as u64
             };
+            let (cost, _) = self.add_cost(turn.input_tokens, turn.output_tokens);
             self.emit(AgentEvent::Context {
                 session: self.sid(),
                 used,
                 window,
                 output_tokens: turn.output_tokens,
+                cost,
             });
             stop_reason = turn.stop_reason.clone();
             let calls = turn.tool_calls.clone();
             self.with_session(|s| {
+                s.partial_text.clear();
+                s.partial_thinking.clear();
                 s.data.context_tokens = used;
                 if !turn.thinking.trim().is_empty() {
                     s.data.transcript.push(Entry::Thinking { text: turn.thinking.clone() });
@@ -440,7 +623,11 @@ impl Run {
                 if !turn.text.trim().is_empty() {
                     s.data.transcript.push(Entry::Assistant { text: turn.text.clone() });
                 }
-                s.data.history.push(Message::Assistant { text: turn.text, tool_calls: turn.tool_calls });
+                s.data.history.push(Message::Assistant {
+                    text: turn.text,
+                    tool_calls: turn.tool_calls,
+                    thinking: turn.thinking_blocks,
+                });
                 persist(s);
             });
             if calls.is_empty() {
@@ -499,6 +686,60 @@ impl Run {
         self.emit(AgentEvent::Error { session: self.sid(), message });
     }
 
+    async fn subagent(&self, call: &ToolCall, config: &config::AgentConfig) -> Result<String, String> {
+        let prompt = call.input["prompt"].as_str().ok_or("Missing 'prompt'")?.to_string();
+        let http = provider::client();
+        let specs: Vec<ToolSpec> = tools::specs(&config.permissions, Scope::SubAgent, &[])
+            .into_iter()
+            .filter(|t| tools::mode_for(&config.permissions, tools::category(&t.name)) == PermissionMode::Auto)
+            .collect();
+        let system = format!(
+            "You are a read-only research sub-agent working for a coding agent in Pyre IDE.\n\n{}\n\
+             Investigate with the tools you have, then reply with a complete, specific report: findings, \
+             relevant file paths with line numbers, and code excerpts where useful. You cannot edit files or run commands.",
+            environment(&self.root)
+        );
+        let mut history = vec![Message::user(prompt)];
+        let report = |line: String| {
+            self.emit(AgentEvent::ToolOutput { session: self.sid(), id: call.id.clone(), chunk: format!("{line}\n") });
+        };
+        let quiet = |_: &str| {};
+
+        for _ in 0..SUBAGENT_STEPS {
+            let mut sink = |event: StreamEvent| {
+                if let StreamEvent::Status(message) = event {
+                    report(message);
+                }
+            };
+            let turn =
+                provider::stream_turn(&http, &self.profile, self.key.as_deref(), &system, &history, &specs, &mut sink)
+                    .await?;
+            self.add_cost(turn.input_tokens, turn.output_tokens);
+            let calls = turn.tool_calls.clone();
+            history.push(Message::Assistant {
+                text: turn.text.clone(),
+                tool_calls: turn.tool_calls,
+                thinking: turn.thinking_blocks,
+            });
+            if calls.is_empty() {
+                return Ok(if turn.text.trim().is_empty() { "(no report)".into() } else { turn.text });
+            }
+            for sub in &calls {
+                let target = ["path", "pattern", "query", "url"]
+                    .iter()
+                    .find_map(|k| sub.input[*k].as_str())
+                    .unwrap_or("");
+                report(format!("{} {target}", sub.name));
+                let (content, is_error) = match tools::execute(&self.root, sub, &quiet).await {
+                    Ok(out) => (out, false),
+                    Err(e) => (e, true),
+                };
+                history.push(Message::ToolResult { id: sub.id.clone(), content, is_error });
+            }
+        }
+        Err(format!("Sub-agent stopped after {SUBAGENT_STEPS} steps without a final report"))
+    }
+
     async fn run_tool(&self, call: &ToolCall, config: &config::AgentConfig) -> (String, bool) {
         if call.name == "update_plan" {
             let todos: Vec<Todo> = match serde_json::from_value(call.input["todos"].clone()) {
@@ -512,13 +753,23 @@ impl Run {
             self.emit(AgentEvent::Todos { session: self.sid(), todos });
             return ("Plan updated.".into(), false);
         }
+        if call.name == "task" {
+            return match self.subagent(call, config).await {
+                Ok(report) => (report, false),
+                Err(e) => (e, true),
+            };
+        }
 
         let category = tools::category(&call.name);
-        if self.plan && category != Category::Read {
+        if self.plan && !matches!(category, Category::Read | Category::Web) {
             return ("Plan mode is active: only reading tools are available. Present the plan instead.".into(), true);
         }
         let mut mode = tools::mode_for(&config.permissions, category);
-        if mode == PermissionMode::Ask && self.with_session(|s| s.allowed.contains(&category)) {
+        let command = call.input["command"].as_str().unwrap_or("");
+        if mode == PermissionMode::Ask
+            && (self.with_session(|s| s.allowed.contains(&category))
+                || (category == Category::Terminal && command_allowed(&config.permissions.allowed_commands, command)))
+        {
             mode = PermissionMode::Auto;
         }
 
@@ -536,11 +787,21 @@ impl Run {
                     id: approval_id,
                     name: call.name.clone(),
                     input: call.input.clone(),
+                    suggestion: if category == Category::Terminal { command_suggestion(command) } else { None },
                 });
-                let decision = rx.await.unwrap_or(Decision { allow: false, always: false, feedback: None });
+                let decision = rx
+                    .await
+                    .unwrap_or(Decision { allow: false, always: false, remember: None, feedback: None });
                 self.with_session(|s| update_tool_entry(&mut s.data, &call.id, "running", None));
                 if decision.allow && decision.always {
                     self.with_session(|s| s.allowed.insert(category));
+                }
+                if let Some(prefix) = decision.remember.filter(|p| decision.allow && !p.trim().is_empty()) {
+                    let mut stored = config::read();
+                    if !stored.permissions.allowed_commands.contains(&prefix) {
+                        stored.permissions.allowed_commands.push(prefix);
+                        let _ = config::save(&stored);
+                    }
                 }
                 if !decision.allow {
                     let mut message = String::from("The user rejected this action.");
@@ -554,20 +815,36 @@ impl Run {
             PermissionMode::Auto => {}
         }
 
-        if category == Category::Edit {
-            if let Some(path) = call.input["path"].as_str().and_then(|p| tools::resolve(&self.root, p).ok()) {
-                self.with_session(|s| session::record_checkpoint(&mut s.data, &path));
-            }
+        if category == Category::Mcp {
+            return match mcp::call(&call.name, call.input.clone()).await {
+                Ok(out) => (out, false),
+                Err(e) => (e, true),
+            };
         }
 
-        let result = tools::execute(&self.root, call).await;
+        let targets = tools::edit_targets(&self.root, call);
+        if !targets.is_empty() {
+            self.with_session(|s| {
+                for path in &targets {
+                    session::record_checkpoint(&mut s.data, path);
+                }
+            });
+        }
+
+        let app = self.app.clone();
+        let session = self.sid();
+        let id = call.id.clone();
+        let on_output = move |chunk: &str| {
+            emit(&app, AgentEvent::ToolOutput { session: session.clone(), id: id.clone(), chunk: chunk.to_string() });
+        };
+        let result = tools::execute(&self.root, call, &on_output).await;
         if category == Category::Terminal {
             self.emit(AgentEvent::WorkspaceChanged { session: self.sid() });
         }
         match result {
             Ok(output) => {
-                if let Some(path) = tools::touched_path(&self.root, call) {
-                    self.emit(AgentEvent::FileChanged { session: self.sid(), path });
+                for path in targets {
+                    self.emit(AgentEvent::FileChanged { session: self.sid(), path: path.to_string_lossy().to_string() });
                 }
                 (output, false)
             }
@@ -590,6 +867,7 @@ fn stop_session(state: &AgentState, session: &str) -> bool {
         task.abort();
     }
     s.running = false;
+    flush_partial(s);
     for entry in s.data.transcript.iter_mut() {
         if let Entry::Tool { status, output, .. } = entry {
             if status == "running" || status == "approval" {
@@ -602,29 +880,6 @@ fn stop_session(state: &AgentState, session: &str) -> bool {
     was_running
 }
 
-fn start_turn(state: &AgentState, app: &AppHandle, session_id: &str, root_path: &str, text: &str) -> Result<(), String> {
-    let mut sessions = lock(&state.sessions);
-    let s = ensure_loaded(&mut sessions, session_id);
-    if s.running {
-        return Err("The agent is still working. Stop it or wait.".into());
-    }
-    repair_history(&mut s.data.history);
-    s.data.root = root_path.to_string();
-    if s.data.title.is_empty() {
-        s.data.title = session::title_from(text);
-        emit(app, AgentEvent::Title { session: session_id.to_string(), title: s.data.title.clone() });
-    }
-    s.data.turn += 1;
-    let turn = s.data.turn;
-    let history_len = s.data.history.len();
-    s.data.marks.push(TurnMark { turn, history_len });
-    s.data.history.push(Message::User { text: text.to_string() });
-    s.data.transcript.push(Entry::User { text: text.to_string(), turn });
-    s.running = true;
-    persist(s);
-    Ok(())
-}
-
 #[tauri::command]
 pub async fn agent_send(
     app: AppHandle,
@@ -633,10 +888,43 @@ pub async fn agent_send(
     root_path: String,
     text: String,
     plan: Option<bool>,
+    images: Option<Vec<Image>>,
+    context: Option<EditorContext>,
 ) -> Result<u32, String> {
     let run = Run::prepare(app.clone(), &state, session_id.clone(), &root_path, plan.unwrap_or(false))?;
-    start_turn(&state, &app, &session_id, &root_path, &text)?;
-    let turn = lock(&state.sessions).get(&session_id).map(|s| s.data.turn).unwrap_or(0);
+    let images = images.unwrap_or_default();
+    let mut model_text = expand_mentions(&run.root, &text);
+    if let Some(block) = context.as_ref().and_then(|c| editor_block(&run.root, c)) {
+        model_text = format!("{model_text}\n\n{block}");
+    }
+
+    let turn = {
+        let mut sessions = lock(&state.sessions);
+        let s = ensure_loaded(&mut sessions, &session_id);
+        if s.running {
+            return Err("The agent is still working. Stop it or wait.".into());
+        }
+        repair_history(&mut s.data.history);
+        s.data.root = root_path.clone();
+        if s.data.title.is_empty() {
+            s.data.title = session::title_from(&text);
+            emit(&app, AgentEvent::Title { session: session_id.clone(), title: s.data.title.clone() });
+        }
+        s.data.turn += 1;
+        let turn = s.data.turn;
+        let history_len = s.data.history.len();
+        s.data.marks.push(TurnMark { turn, history_len });
+        s.data.transcript.push(Entry::User {
+            text: text.clone(),
+            turn,
+            images: images.iter().map(|i| format!("data:{};base64,{}", i.media_type, i.data)).collect(),
+        });
+        s.data.history.push(Message::User { text: model_text, images });
+        s.running = true;
+        persist(s);
+        turn
+    };
+
     let handle = tokio::spawn(run.execute());
     if let Some(s) = lock(&state.sessions).get_mut(&session_id) {
         if s.running {
@@ -716,17 +1004,43 @@ pub async fn agent_rewind(
 }
 
 #[tauri::command]
+pub async fn agent_changes(state: State<'_, AgentState>, session_id: String) -> Result<Vec<session::FileChange>, String> {
+    let mut sessions = lock(&state.sessions);
+    Ok(session::changes(&ensure_loaded(&mut sessions, &session_id).data))
+}
+
+#[tauri::command]
+pub async fn agent_revert_file(
+    app: AppHandle,
+    state: State<'_, AgentState>,
+    session_id: String,
+    path: String,
+) -> Result<Vec<session::FileChange>, String> {
+    let changes = {
+        let mut sessions = lock(&state.sessions);
+        let s = ensure_loaded(&mut sessions, &session_id);
+        session::revert_file(&mut s.data, &path)?;
+        persist(s);
+        session::changes(&s.data)
+    };
+    emit(&app, AgentEvent::FileChanged { session: session_id.clone(), path });
+    emit(&app, AgentEvent::WorkspaceChanged { session: session_id });
+    Ok(changes)
+}
+
+#[tauri::command]
 pub async fn agent_respond(
     state: State<'_, AgentState>,
     approval_id: String,
     allow: bool,
     always: bool,
+    remember: Option<String>,
     feedback: Option<String>,
 ) -> Result<(), String> {
     let sender = lock(&state.approvals)
         .remove(&approval_id)
         .ok_or("This approval is no longer pending.")?;
-    let _ = sender.send(Decision { allow, always, feedback });
+    let _ = sender.send(Decision { allow, always, remember, feedback });
     Ok(())
 }
 
@@ -764,13 +1078,14 @@ mod tests {
     #[test]
     fn repair_fills_unanswered_tool_calls() {
         let mut history = vec![
-            Message::User { text: "go".into() },
+            Message::user("go"),
             Message::Assistant {
                 text: String::new(),
                 tool_calls: vec![
                     ToolCall { id: "a".into(), name: "list_dir".into(), input: json!({}) },
                     ToolCall { id: "b".into(), name: "list_dir".into(), input: json!({}) },
                 ],
+                thinking: Vec::new(),
             },
             Message::ToolResult { id: "a".into(), content: "ok".into(), is_error: false },
         ];
@@ -784,5 +1099,28 @@ mod tests {
         assert!(looks_like_overflow("prompt is too long: 210000 tokens > 200000 maximum"));
         assert!(looks_like_overflow("This model's maximum context length is 128000 tokens"));
         assert!(!looks_like_overflow("invalid api key"));
+    }
+
+    #[test]
+    fn allow_list_matches_prefixes_but_not_chains() {
+        let allowed = vec!["npm test".to_string(), "git status".to_string()];
+        assert!(command_allowed(&allowed, "npm test"));
+        assert!(command_allowed(&allowed, "npm test -- --watch=false"));
+        assert!(!command_allowed(&allowed, "npm testing"));
+        assert!(!command_allowed(&allowed, "npm test && rm -rf ."));
+        assert!(!command_allowed(&allowed, "git status | sh"));
+        assert_eq!(command_suggestion("git commit -m x").as_deref(), Some("git commit"));
+        assert_eq!(command_suggestion("ls -la").as_deref(), Some("ls"));
+    }
+
+    #[test]
+    fn mentions_inline_project_files() {
+        let root = std::env::temp_dir().join(format!("pyre_mentions_{}", session::now_secs()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.txt"), "hello").unwrap();
+        let text = expand_mentions(&root, "look at @a.txt, and @missing.txt");
+        assert!(text.contains("<file path=\"a.txt\">\nhello"));
+        assert!(!text.contains("missing.txt\">"));
+        let _ = std::fs::remove_dir_all(root);
     }
 }
