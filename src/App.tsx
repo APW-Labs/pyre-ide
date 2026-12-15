@@ -11,11 +11,13 @@ import {
   EditorTab,
   FileContentResult,
   GitRepoInfo,
+  IdeWorkspaceState,
   InterpreterMetadata,
   PaneLeaf,
   PaneNode,
   ProjectFileEntry,
   PythonExitEvent,
+  PythonLocationItem,
 } from "./types/atom";
 import { ATOM_GRAMMARS, detectGrammar } from "./editor/atomTheme";
 import { MenuBar, TopMenuGroup } from "./components/MenuBar";
@@ -28,6 +30,8 @@ import { AboutTab } from "./components/AboutTab";
 import { FindAndReplaceBar } from "./components/FindAndReplaceBar";
 import { BottomDock, ConsoleLogItem } from "./components/BottomDock";
 import { AtomNotifications } from "./components/AtomNotifications";
+import { PipManagerModal } from "./components/PipManagerModal";
+import { ProjectManagerModal } from "./components/ProjectManagerModal";
 import { Octicon } from "./components/Octicon";
 import { getAccentCssVars } from "./utils/accentColor";
 import {
@@ -245,7 +249,18 @@ export function App() {
   const [projectFiles, setProjectFiles] = useState<ProjectFileEntry[]>([]);
   const [grammarModalOpen, setGrammarModalOpen] = useState(false);
   const [openFolderModalOpen, setOpenFolderModalOpen] = useState(false);
+  const [pipManagerOpen, setPipManagerOpen] = useState(false);
+  const [projectManagerOpen, setProjectManagerOpen] = useState(false);
+  const [projectManagerTab, setProjectManagerTab] = useState<"projects" | "new">("projects");
+  const [workspaceState, setWorkspaceState] = useState<IdeWorkspaceState>({
+    projects_root: "",
+    last_project: null,
+    recent_projects: [],
+  });
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("core");
+  const [references, setReferences] = useState<PythonLocationItem[]>([]);
+  const [referencesTitle, setReferencesTitle] = useState("");
+  const [dragOverPaneId, setDragOverPaneId] = useState<string | null>(null);
 
   // Notifications (Status Bar + Atom Toast Stack)
   const [notification, setNotification] = useState<string | null>(null);
@@ -311,36 +326,99 @@ export function App() {
     }
   }, []);
 
-  const fetchInterpreters = useCallback(async () => {
-    setLoadingInterpreters(true);
+  const fetchInterpreters = useCallback(
+    async (projectDir?: string, preferredOverride?: string | null) => {
+      setLoadingInterpreters(true);
+      try {
+        const res = await invoke<InterpreterMetadata[]>("discover_python_interpreters", {
+          projectPath: projectDir ?? (rootPath || null),
+        });
+        setInterpreters(res);
+        if (preferredOverride) {
+          setPythonPath(preferredOverride);
+        } else if (res.length > 0) {
+          const localVenv = res.find((i) => i.is_project_local);
+          const preferred =
+            localVenv?.executable || res[0].executable || res[0].path;
+          if (preferred) {
+            setPythonPath((cur) =>
+              localVenv || cur === "/usr/bin/python3" ? preferred : cur
+            );
+          }
+        }
+      } catch (err) {
+        notify(`Python scan failed: ${String(err)}`);
+      } finally {
+        setLoadingInterpreters(false);
+      }
+    },
+    [notify, rootPath]
+  );
+
+  const refreshWorkspaceState = useCallback(async () => {
     try {
-      const res = await invoke<InterpreterMetadata[]>("test_pyre_engine");
-      setInterpreters(res);
-      if (res.length > 0) {
-        const preferred = res[0].executable || res[0].path;
-        if (preferred) {
-          setPythonPath((cur) => (cur === "/usr/bin/python3" ? preferred : cur));
+      const ws = await invoke<IdeWorkspaceState>("get_ide_workspace_state");
+      setWorkspaceState(ws);
+      return ws;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const switchProject = useCallback(
+    async (newPath: string, preferredPython?: string | null) => {
+      if (!newPath) return;
+      setRootPath(newPath);
+      setSelectedTreePath(newPath);
+      setScriptPath(`${newPath}/main.py`);
+      refreshGit(newPath);
+      try {
+        const updated = await invoke<IdeWorkspaceState>("record_opened_project", {
+          projectPath: newPath,
+          pythonPath: preferredPython ?? null,
+        });
+        setWorkspaceState(updated);
+      } catch {
+        // ignore persistence error
+      }
+      await fetchInterpreters(newPath, preferredPython ?? null);
+    },
+    [refreshGit, fetchInterpreters]
+  );
+
+  // Initial startup: remember last opened project, git status, interpreters, python event listeners
+  useEffect(() => {
+    (async () => {
+      const state = await refreshWorkspaceState();
+      if (state?.last_project) {
+        await switchProject(state.last_project);
+      } else {
+        try {
+          const ws = await invoke<string>("get_initial_workspace");
+          setRootPath(ws);
+          setSelectedTreePath(ws);
+          setScriptPath(`${ws}/src-tauri/src/test_script.py`);
+          refreshGit(ws);
+          const recorded = await invoke<IdeWorkspaceState>("record_opened_project", {
+            projectPath: ws,
+            pythonPath: null,
+          }).catch(() => null);
+          if (recorded) setWorkspaceState(recorded);
+          await fetchInterpreters(ws);
+        } catch (err) {
+          notify(String(err));
         }
       }
-    } catch (err) {
-      notify(`Python scan failed: ${String(err)}`);
-    } finally {
-      setLoadingInterpreters(false);
-    }
-  }, [notify]);
+    })();
 
-  // Initial startup: workspace path, git status, interpreters, python event listeners
-  useEffect(() => {
-    invoke<string>("get_initial_workspace")
-      .then((ws) => {
-        setRootPath(ws);
-        setSelectedTreePath(ws);
-        setScriptPath(`${ws}/src-tauri/src/test_script.py`);
-        refreshGit(ws);
-      })
-      .catch((err) => notify(String(err)));
-
-    fetchInterpreters();
+    const onGlobalContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) {
+        return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onGlobalContextMenu);
 
     const unlistenStdout = listen<string>("python-stdout", (event) => {
       logBufferRef.current.push({ kind: "stdout", text: event.payload });
@@ -382,12 +460,15 @@ export function App() {
     }, 50);
 
     return () => {
+      window.removeEventListener("contextmenu", onGlobalContextMenu);
       window.clearInterval(flushTimer);
       unlistenStdout.then((u) => u());
       unlistenStderr.then((u) => u());
       unlistenExit.then((u) => u());
     };
-  }, [fetchInterpreters, notify, refreshGit]);
+    // Run once at mount to restore last project and attach listeners
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activePane = useMemo(
     () => findLeaf(paneTree, activePaneId) || getFirstLeaf(paneTree),
@@ -458,7 +539,14 @@ export function App() {
   );
 
   const openFile = useCallback(
-    async (filePath: string, permanent = true, lineNumber?: number) => {
+    async (
+      filePath: string,
+      permanent = true,
+      lineNumber?: number,
+      targetPaneId?: string
+    ) => {
+      const destPaneId = targetPaneId || activePane.id;
+      const destLeaf = findLeaf(paneTree, destPaneId) || activePane;
       const existing = Object.values(tabs).find((t) => t.path === filePath);
       if (existing) {
         if (permanent && existing.pending) {
@@ -472,8 +560,9 @@ export function App() {
             [existing.id]: { ...prev[existing.id], scrollToLine: lineNumber },
           }));
         }
+        setActivePaneId(destLeaf.id);
         setPaneTree((tree) =>
-          updateLeaf(tree, activePane.id, (leaf) => ({
+          updateLeaf(tree, destLeaf.id, (leaf) => ({
             ...leaf,
             tabIds: leaf.tabIds.includes(existing.id)
               ? leaf.tabIds
@@ -503,9 +592,9 @@ export function App() {
           scrollToLine: lineNumber,
         };
 
-        // Replace existing pending tab in active pane if opening as pending
+        // Replace existing pending tab in target pane if opening as pending
         const pendingTabId = !permanent
-          ? activePane.tabIds.find((tid) => tabs[tid]?.pending && !tabs[tid]?.dirty)
+          ? destLeaf.tabIds.find((tid) => tabs[tid]?.pending && !tabs[tid]?.dirty)
           : undefined;
 
         setTabs((prev) => {
@@ -514,8 +603,9 @@ export function App() {
           return next;
         });
 
+        setActivePaneId(destLeaf.id);
         setPaneTree((tree) =>
-          updateLeaf(tree, activePane.id, (leaf) => {
+          updateLeaf(tree, destLeaf.id, (leaf) => {
             const nextIds = pendingTabId
               ? leaf.tabIds.map((tid) => (tid === pendingTabId ? newId : tid))
               : [...leaf.tabIds, newId];
@@ -530,7 +620,66 @@ export function App() {
         notify(`Could not open file: ${String(err)}`);
       }
     },
-    [tabs, activePane.id, activePane.tabIds, notify]
+    [tabs, paneTree, activePane, notify]
+  );
+
+  const handleGotoLocations = useCallback(
+    (
+      kind: "definition" | "declaration" | "implementation" | "references",
+      symbol: string,
+      locations: PythonLocationItem[]
+    ) => {
+      if (locations.length === 0) {
+        notify(`No ${kind} found for "${symbol}".`, "info");
+        return;
+      }
+      if (kind === "references" || locations.length > 1) {
+        setReferences(locations);
+        setReferencesTitle(
+          `${kind === "references" ? "References" : `Go to ${kind}`} for "${symbol}"`
+        );
+        setBottomOpen(true);
+        setBottomTab("references");
+        return;
+      }
+      const loc = locations[0];
+      if (loc.file_path && loc.file_path.startsWith("/")) {
+        void openFile(loc.file_path, true, loc.line);
+      } else if (activeTab) {
+        setTabs((prev) => ({
+          ...prev,
+          [activeTab.id]: { ...prev[activeTab.id], scrollToLine: loc.line },
+        }));
+      }
+    },
+    [notify, openFile, activeTab]
+  );
+
+  const handlePathMoved = useCallback(
+    (oldPath: string, newPath: string, isDir: boolean) => {
+      setTabs((prev) => {
+        const next: Record<string, EditorTab> = {};
+        for (const [id, t] of Object.entries(prev)) {
+          if (t.path === oldPath) {
+            const title = newPath.split("/").pop() || t.title;
+            next[id] = {
+              ...t,
+              path: newPath,
+              title,
+              grammar: detectGrammar(newPath, title),
+            };
+          } else if (isDir && t.path && t.path.startsWith(`${oldPath}/`)) {
+            const rel = t.path.slice(oldPath.length);
+            const updatedPath = `${newPath}${rel}`;
+            next[id] = { ...t, path: updatedPath };
+          } else {
+            next[id] = t;
+          }
+        }
+        return next;
+      });
+    },
+    []
   );
 
   const createNewFileTab = useCallback(() => {
@@ -743,17 +892,15 @@ export function App() {
     try {
       const picked = await invoke<string | null>("pick_folder_dialog");
       if (picked) {
-        setRootPath(picked);
-        setSelectedTreePath(picked);
-        refreshGit(picked);
-        notify(`Opened project: ${picked}`);
+        await switchProject(picked);
+        notify(`Opened project: ${picked}`, "success");
         return;
       }
     } catch {
       // fallback to modal
     }
     setOpenFolderModalOpen(true);
-  }, [refreshGit, notify]);
+  }, [switchProject, notify]);
 
   const openFuzzyFinder = useCallback(async () => {
     setFuzzyFinderOpen(true);
@@ -867,6 +1014,26 @@ export function App() {
         label: "Open Folder...",
         shortcut: "Ctrl+Shift+O",
         run: handleOpenFolderDialog,
+      },
+      {
+        id: "manage-projects",
+        category: "Projects",
+        label: "Project Manager (Recent & PyreProjects)",
+        run: () => {
+          void refreshWorkspaceState();
+          setProjectManagerTab("projects");
+          setProjectManagerOpen(true);
+        },
+      },
+      {
+        id: "new-project",
+        category: "Projects",
+        label: "New Python Project...",
+        run: () => {
+          void refreshWorkspaceState();
+          setProjectManagerTab("new");
+          setProjectManagerOpen(true);
+        },
       },
       {
         id: "save-file",
@@ -1018,13 +1185,28 @@ export function App() {
         run: stopPython,
       },
       {
+        id: "toggle-terminal",
+        category: "Terminal",
+        label: "Open / Focus Terminal",
+        run: () => {
+          setBottomOpen(true);
+          setBottomTab("terminal");
+        },
+      },
+      {
+        id: "open-pip-manager",
+        category: "Pyre Python",
+        label: "Open Pip Package Manager (SDK Manager)",
+        run: () => setPipManagerOpen(true),
+      },
+      {
         id: "rescan-python",
         category: "Pyre Python",
         label: "Re-scan Python Interpreters",
         run: () => {
           setBottomOpen(true);
           setBottomTab("environments");
-          fetchInterpreters();
+          void fetchInterpreters();
         },
       },
     ],
@@ -1123,6 +1305,22 @@ export function App() {
         label: "File",
         items: [
           { label: "New File", shortcut: "Ctrl+N", action: createNewFileTab },
+          {
+            label: "New Python Project...",
+            action: () => {
+              void refreshWorkspaceState();
+              setProjectManagerTab("new");
+              setProjectManagerOpen(true);
+            },
+          },
+          {
+            label: "Project Manager...",
+            action: () => {
+              void refreshWorkspaceState();
+              setProjectManagerTab("projects");
+              setProjectManagerOpen(true);
+            },
+          },
           { label: "Open Folder...", shortcut: "Ctrl+Shift+O", action: handleOpenFolderDialog },
           { label: "Find File in Project...", shortcut: "Ctrl+P", action: openFuzzyFinder },
           { separator: true },
@@ -1166,6 +1364,13 @@ export function App() {
         items: [
           { label: "Toggle Tree View", shortcut: "Ctrl+\\", action: () => setTreeOpen((v) => !v) },
           { label: "Toggle Bottom Dock", shortcut: "Ctrl+`", action: () => setBottomOpen((v) => !v) },
+          {
+            label: "Open Terminal",
+            action: () => {
+              setBottomOpen(true);
+              setBottomTab("terminal");
+            },
+          },
           { separator: true },
           { label: "Split Right", action: () => splitPane(activePane.id, "horizontal") },
           { label: "Split Down", action: () => splitPane(activePane.id, "vertical") },
@@ -1229,6 +1434,10 @@ export function App() {
             action: stopPython,
           },
           {
+            label: "Pyre Python: Pip Manager...",
+            action: () => setPipManagerOpen(true),
+          },
+          {
             label: "Pyre Python: Environments",
             action: () => {
               setBottomOpen(true);
@@ -1270,6 +1479,9 @@ export function App() {
       stopPython,
       activePid,
       notify,
+      refreshWorkspaceState,
+      fetchInterpreters,
+      toggleAutoSave,
     ]
   );
 
@@ -1346,12 +1558,38 @@ export function App() {
     const paneTabs = node.tabIds.map((id) => tabs[id]).filter(Boolean);
     const paneActiveTab = node.activeTabId ? tabs[node.activeTabId] || null : null;
     const isFocusedPane = node.id === activePane.id;
+    const isDropTarget = dragOverPaneId === node.id;
 
     return (
       <div
         key={node.id}
-        className="atom-pane"
+        className={`atom-pane ${isDropTarget ? "drop-target" : ""}`}
         onMouseDown={() => setActivePaneId(node.id)}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes("application/x-pyre-path")) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+            if (dragOverPaneId !== node.id) setDragOverPaneId(node.id);
+          }
+        }}
+        onDragLeave={() => {
+          if (dragOverPaneId === node.id) setDragOverPaneId(null);
+        }}
+        onDrop={(e) => {
+          const raw = e.dataTransfer.getData("application/x-pyre-path");
+          setDragOverPaneId(null);
+          if (!raw) return;
+          try {
+            const data = JSON.parse(raw) as { path: string; isDir: boolean };
+            if (!data.isDir && data.path) {
+              e.preventDefault();
+              e.stopPropagation();
+              void openFile(data.path, true, undefined, node.id);
+            }
+          } catch {
+            // ignore
+          }
+        }}
       >
         <TabBar
           paneId={node.id}
@@ -1451,6 +1689,11 @@ export function App() {
               settings={settings}
               onUpdateSettings={updateSettings}
               onOpenFolder={handleOpenFolderDialog}
+              onOpenProjects={() => {
+                void refreshWorkspaceState();
+                setProjectManagerTab("projects");
+                setProjectManagerOpen(true);
+              }}
               onNewFile={createNewFileTab}
               onOpenFuzzyFinder={openFuzzyFinder}
               onOpenCommandPalette={() => setCommandPaletteOpen(true)}
@@ -1458,7 +1701,7 @@ export function App() {
               onOpenThemes={() => openSpecialTab("settings", "Settings", "themes")}
               onOpenPythonConsole={() => {
                 setBottomOpen(true);
-                setBottomTab("console");
+                setBottomTab("terminal");
               }}
             />
           ) : paneActiveTab.kind === "settings" ? (
@@ -1520,6 +1763,14 @@ export function App() {
                   searchControlRef.current = ctrl;
                 }
               }}
+              onGotoLocations={handleGotoLocations}
+              onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+              onOpenFind={() => {
+                setFindOpen(true);
+                setFindShowReplace(false);
+              }}
+              onSplitPane={(dir) => splitPane(node.id, dir)}
+              onNotify={notify}
             />
           )}
         </div>
@@ -1566,6 +1817,7 @@ export function App() {
                   onOpenFile={(p, perm) => openFile(p, perm)}
                   onOpenFolderPrompt={handleOpenFolderDialog}
                   onRefreshGit={() => refreshGit(rootPath)}
+                  onPathMoved={handlePathMoved}
                   onNotify={notify}
                 />
               </div>
@@ -1643,6 +1895,8 @@ export function App() {
               scriptPath={scriptPath}
               interpreters={interpreters}
               loadingInterpreters={loadingInterpreters}
+              references={references}
+              referencesTitle={referencesTitle}
               onChangeTab={setBottomTab}
               onClose={() => setBottomOpen(false)}
               onChangePythonPath={setPythonPath}
@@ -1651,7 +1905,8 @@ export function App() {
               onStopScript={stopPython}
               onSendInput={sendPythonInput}
               onClearLogs={() => setLogs([])}
-              onRescanInterpreters={fetchInterpreters}
+              onRescanInterpreters={() => void fetchInterpreters()}
+              onOpenPipManager={() => setPipManagerOpen(true)}
               onOpenSearchMatch={(path, line) => openFile(path, true, line)}
               onNotify={notify}
             />
@@ -1667,6 +1922,7 @@ export function App() {
         bottomOpen={bottomOpen}
         autoSave={settings.autoSave}
         pythonPath={pythonPath}
+        projectName={projectName}
         activePid={activePid}
         notification={notification}
         onToggleTree={() => setTreeOpen((v) => !v)}
@@ -1676,6 +1932,12 @@ export function App() {
         onOpenEnvironments={() => {
           setBottomOpen(true);
           setBottomTab("environments");
+        }}
+        onOpenPipManager={() => setPipManagerOpen(true)}
+        onOpenProjects={() => {
+          void refreshWorkspaceState();
+          setProjectManagerTab("projects");
+          setProjectManagerOpen(true);
         }}
         onToggleLineEnding={() => {
           if (!activeTab) return;
@@ -1726,12 +1988,33 @@ export function App() {
         open={openFolderModalOpen}
         currentPath={rootPath}
         onOpenPath={(newPath) => {
-          setRootPath(newPath);
-          setSelectedTreePath(newPath);
-          refreshGit(newPath);
-          notify(`Opened folder: ${newPath}`);
+          void switchProject(newPath);
+          notify(`Opened folder: ${newPath}`, "success");
         }}
         onClose={() => setOpenFolderModalOpen(false)}
+      />
+
+      <PipManagerModal
+        open={pipManagerOpen}
+        rootPath={rootPath}
+        pythonPath={pythonPath}
+        interpreters={interpreters}
+        onChangePythonPath={setPythonPath}
+        onNotify={notify}
+        onClose={() => setPipManagerOpen(false)}
+      />
+
+      <ProjectManagerModal
+        open={projectManagerOpen}
+        initialTab={projectManagerTab}
+        workspaceState={workspaceState}
+        currentRootPath={rootPath}
+        interpreters={interpreters}
+        onOpenProject={(p, py) => void switchProject(p, py)}
+        onOpenFolderDialog={handleOpenFolderDialog}
+        onRefreshWorkspaceState={() => void refreshWorkspaceState()}
+        onNotify={notify}
+        onClose={() => setProjectManagerOpen(false)}
       />
     </div>
   );
