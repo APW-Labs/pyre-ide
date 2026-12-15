@@ -4,7 +4,7 @@ use std::process::Stdio;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::Command;
+use crate::command;
 
 use pyre_python_engine::{
     interpreter::InterpreterScanner,
@@ -217,7 +217,7 @@ pub async fn pip_list_packages(
         python_path
     };
 
-    let mut cmd = Command::new(&py);
+    let mut cmd = command(&py);
     cmd.args(["-m", "pip", "list", "--format=json"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -249,7 +249,7 @@ pub async fn pip_list_packages(
 
     let mut outdated_map = std::collections::HashMap::<String, (String, Option<String>)>::new();
     if check_outdated {
-        let mut out_cmd = Command::new(&py);
+        let mut out_cmd = command(&py);
         out_cmd
             .args(["-m", "pip", "list", "--outdated", "--format=json"])
             .stdin(Stdio::null())
@@ -301,7 +301,7 @@ pub async fn pip_show_package(
         python_path
     };
 
-    let out = Command::new(&py)
+    let out = command(&py)
         .args(["-m", "pip", "show", package_name.trim()])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -407,7 +407,7 @@ pub async fn pip_run_action(
         },
     );
 
-    let mut child = Command::new(&py)
+    let mut child = command(&py)
         .args(&args)
         .env("PYTHONUNBUFFERED", "1")
         .stdin(Stdio::null())
@@ -483,7 +483,7 @@ pub async fn pip_freeze_to_file(
         python_path
     };
 
-    let out = Command::new(&py)
+    let out = command(&py)
         .args(["-m", "pip", "freeze"])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

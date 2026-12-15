@@ -17,6 +17,13 @@ mod python_env;
 mod terminal;
 mod workspace;
 
+pub(crate) fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+    cmd
+}
+
 use pyre_python_engine::{
     self, InterpreterMetadata,
     venv::{VenvManager, VenvMetadata},
@@ -71,7 +78,7 @@ async fn run_python_script_command(
     let py_path = PathBuf::from(&python_path);
     let scr_path = PathBuf::from(&script_path);
 
-    let mut cmd = Command::new(&py_path);
+    let mut cmd = command(&py_path);
     cmd.arg("-u")
         .arg(&scr_path)
         .env("PYTHONIOENCODING", "utf-8")

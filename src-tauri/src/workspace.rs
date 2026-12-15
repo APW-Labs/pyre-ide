@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tokio::process::Command;
+use crate::command;
 
 #[derive(Clone, Serialize)]
 pub struct FileEntry {
@@ -422,7 +422,7 @@ pub async fn get_git_status(root_path: String) -> Result<GitRepoInfo, String> {
         });
     }
 
-    let branch_out = Command::new("git")
+    let branch_out = command("git")
         .args(["rev-parse", "--abbrev-ref", "HEAD"])
         .current_dir(&root)
         .output()
@@ -445,7 +445,7 @@ pub async fn get_git_status(root_path: String) -> Result<GitRepoInfo, String> {
         }
     };
 
-    let status_out = Command::new("git")
+    let status_out = command("git")
         .args(["status", "--porcelain"])
         .current_dir(&root)
         .output()
@@ -491,7 +491,7 @@ pub async fn get_git_status(root_path: String) -> Result<GitRepoInfo, String> {
 
 #[tauri::command]
 pub async fn pick_folder_dialog() -> Result<Option<String>, String> {
-    if let Ok(out) = Command::new("zenity")
+    if let Ok(out) = command("zenity")
         .args(["--file-selection", "--directory", "--title=Open Folder"])
         .output()
         .await
@@ -505,7 +505,7 @@ pub async fn pick_folder_dialog() -> Result<Option<String>, String> {
         return Ok(None);
     }
 
-    if let Ok(out) = Command::new("kdialog")
+    if let Ok(out) = command("kdialog")
         .args(["--getexistingdirectory", "."])
         .output()
         .await

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
-use tokio::process::Command;
+use crate::command;
 
 const EMBEDDED_ANALYZER: &str = include_str!("../../pyre-lang-engine/pyre_lang/analyzer.py");
 
@@ -123,7 +123,7 @@ pub async fn analyze_python_runtime(
     };
     let payload_json = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
 
-    let mut cmd = Command::new(&interpreter);
+    let mut cmd = command(&interpreter);
     if let Some(script_path) = find_analyzer_script() {
         cmd.arg(script_path);
     } else {

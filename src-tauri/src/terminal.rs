@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::process::Command;
+use crate::command;
 use tokio::sync::{mpsc, oneshot};
 
 static TERM_COUNTER: AtomicU32 = AtomicU32::new(1);
@@ -113,7 +113,7 @@ pub async fn start_terminal_session(
         .filter(|p| p.is_dir())
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
 
-    let mut cmd = Command::new("python3");
+    let mut cmd = command("python3");
     cmd.args(["-u", "-c", PTY_BRIDGE_SCRIPT])
         .current_dir(&work_dir)
         .env("TERM", "xterm-256color")
